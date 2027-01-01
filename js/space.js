@@ -224,7 +224,7 @@ export class Space {
     this.sunU.uTint.value.setRGB(1, 0.86 - 0.42 * dim, 0.62 - 0.5 * dim);
     this.earthU.uSunCol.value.setRGB(1, 0.95 - 0.3 * dim, 0.88 - 0.45 * dim);
     this.sunLight.color.setRGB(1, 0.945 - 0.35 * dim, 0.86 - 0.5 * dim);
-    this.sunLight.intensity = 0.5 + 2.9 * L;
+    this.sunLight.intensity = 0.5 + 2.3 * L;
     this.earthLight.intensity = 0.15 + 0.4 * L; this.scene.environmentIntensity = 0.5 + 1.1 * L;
     const g = 700 + 1500 * L; this.glow.scale.set(g, g, 1);
     this.glow.material.color.setRGB(1, 0.78 - 0.4 * dim, 0.54 - 0.4 * dim);
@@ -270,7 +270,7 @@ export class Space {
     this.earth.position.copy(EARTH_POS).multiplyScalar(1 + k * 8);
     const s = Math.max(0.02, 1 - k * 1.15); this.sun.scale.setScalar(s);
     const g = (700 + 1500 * this.sunU.uL.value) * Math.max(0.05, 1 - k); this.glow.scale.set(g, g, 1);
-    this.sunLight.intensity = (0.5 + 2.9 * this.sunU.uL.value) * Math.max(0.06, 1 - k);
+    this.sunLight.intensity = (0.5 + 2.3 * this.sunU.uL.value) * Math.max(0.06, 1 - k);
     this.earthLight.intensity = 0.3 * (1 - k); this.motes.material.opacity = 0;
     this.drones.forEach(d => d.visible = false);
     this.sun.position.copy(SUN_DIR).multiplyScalar(3000).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 1.2).setZ(this.sun.position.z - k * 1500);

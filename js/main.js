@@ -4,7 +4,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FX, FinalShader } from './fx.js';
 import { K, MODULES } from './data.js';
+import { loadMeta, saveMeta, buyPerk, award } from './meta.js';
 import * as S from './sim.js';
 import * as UI from './ui.js';
 import { Space, SUN_DIR } from './space.js';
@@ -14,7 +17,7 @@ import { initAudio, setSound, soundOn, setRumble, sfx } from './audio.js';
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'derniere-lumiere.save.v1';
 const store = {
-  load() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.v === 1 && s.phase === 'yard' ? s : null; } catch (e) { return null; } },
+  load() { try { return S.migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return null; } },
   save(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { /* stockage indisponible */ } },
   clear() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* idem */ } },
 };
@@ -25,7 +28,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 const small = Math.min(innerWidth, innerHeight) < 500;
 let pixelRatio = Math.min(devicePixelRatio || 1, small ? 1.75 : 2);
 renderer.setPixelRatio(pixelRatio);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 12000);
@@ -36,8 +39,10 @@ ship.root.rotation.y = -0.5;
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.7, 1.0);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.7, 1.25);
 composer.addPass(bloom); composer.addPass(new OutputPass());
+const finalPass = new ShaderPass(FinalShader); composer.addPass(finalPass);
+const fx = new FX(scene, camera, ship, space);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h, false);
@@ -73,7 +78,7 @@ function updateCamera(dt) {
   if (!ptr.size) { cam.theta += cam.vt; cam.phi += cam.vp; cam.vt *= 0.9; cam.vp *= 0.9; }
   cam.phi = THREE.MathUtils.clamp(cam.phi, 0.15, Math.PI - 0.15);
   const min = ship.radius * 1.25, max = ship.radius * 5;
-  if (game.phase === 'yard' || game.phase === 'title') cam.tr = THREE.MathUtils.clamp(cam.tr, min, max);
+  if (game.phase === 'yard' || game.phase === 'trip' || game.phase === 'title') cam.tr = THREE.MathUtils.clamp(cam.tr, min, max);
   cam.r += (cam.tr - cam.r) * Math.min(1, dt * 6);
   camera.position.setFromSphericalCoords(cam.r, cam.phi, cam.theta).add(cam.look);
   if (cam.shake) camera.position.add(new THREE.Vector3((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).multiplyScalar(cam.shake));
@@ -81,20 +86,22 @@ function updateCamera(dt) {
 }
 
 // ---------- État du jeu ----------
-const game = { phase: 'title', state: null, tab: 'build', placing: null, speed: 1, lastSpeed: 1, event: null, t: 0, seq: null, uiClock: 0, saveClock: 0, frames: [], singers: null };
+const meta = loadMeta();
+const game = { phase: 'title', state: null, tab: 'build', placing: null, speed: 1, event: null, t: 0, seq: null, uiClock: 0, saveClock: 0, frames: [], singers: null, meta };
 window.__game = game; game.dbg = { ship, camera, cam, space, S };     // pour les tests
 
+const playing = () => game.phase === 'yard' || game.phase === 'trip';
 function stats() { return S.shipStats(game.state); }
 function refresh() {
-  const s = game.state; if (!s) return;
-  const st = stats(), r = S.rates(s);
+  const s = game.state; if (!s || !playing()) return;
+  const st = stats(), r = S.rates(s), closed = $('panel').classList.contains('closed');
   const r0 = ship.radius; ship.sync(s, st);
-  if (ship.radius > r0 && game.phase === 'yard') cam.tr *= ship.radius / r0;     // la caméra recule quand le vaisseau grandit
-  space.setYard(s.L, s.assign, s.flags.earth, s.day < s.flags.stormUntil);
+  if (ship.radius > r0) cam.tr *= ship.radius / r0;     // la caméra recule quand le vaisseau grandit
+  if (s.phase === 'yard') space.setYard(s.L, s.assign, s.flags.earth, s.day < s.flags.stormUntil);
   UI.renderTop(s, st, r);
+  UI.renderTabs(s.phase, game.tab, closed);
   UI.renderPanel(game.tab, s, st, r, game.placing);
-  ship.showEngineering(game.tab === 'ship' && !$('panel').classList.contains('closed'));
-  document.querySelectorAll('#bar [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === game.tab && !$('panel').classList.contains('closed')));
+  ship.showEngineering(game.tab === 'ship' && !closed);
   const sp = $('speed'); sp.textContent = game.speed ? `×${game.speed}` : 'Pause'; sp.classList.toggle('paused', !game.speed);
   $('mute').classList.toggle('off', !soundOn());
 }
@@ -110,31 +117,63 @@ function setPlacing(type) {
   refresh();
 }
 function start(state) {
-  game.state = state; game.phase = 'yard'; game.tab = 'build'; game.speed = 1; game.event = null;
-  $('title').hidden = true; $('hud').hidden = false; $('voyage').hidden = true; $('caption').hidden = true;
+  const trip = state.phase === 'trip';
+  game.state = state; game.phase = state.phase; game.tab = trip ? 'board' : 'build'; game.speed = 1; game.event = null; game.placing = null;
+  $('title').hidden = true; $('hud').hidden = false; $('caption').hidden = true; $('place').hidden = true;
   UI.closeModal(); $('modal').classList.remove('clear');
   $('panel').classList.remove('closed');
-  ship.root.rotation.set(0, -0.5, 0); ship.root.position.set(0, 0, 0); ship.setThrust(0);
+  ship.root.rotation.set(0, -0.5, 0); ship.root.position.set(0, 0, 0); ship.setThrust(0); ship.showSockets([]);
   if (game.singers) { scene.remove(game.singers); game.singers = null; }
   resetSpace();
-  cam.tr = ship.radius * 2.6; cam.look.set(0, 0, 0); cam.shake = 0;
+  if (trip) { space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); cam.auto = true; }
+  cam.look.set(0, 0, 0); cam.shake = 0;
   refresh(); cam.tr = ship.radius * 2.6;
 }
 function resetSpace() {
   space.setCruise(0); space.earth.visible = space.moon.visible = space.veil.visible = true;
   space.sun.scale.setScalar(1); space.earthU.uAlien.value = 0; space.earthLight.color.setHex(0x4f7fd0);
 }
+// Écran-titre : un vaisseau déjà avancé en décor, pour donner envie
+function showTitle() {
+  game.phase = 'title'; game.state = null;
+  $('hud').hidden = true; $('title').hidden = false; UI.closeModal(); $('modal').classList.remove('clear');
+  if (game.singers) { scene.remove(game.singers); game.singers = null; }
+  const demo = S.newState(); demo.segs = 3; demo.day = 120; demo.L = S.lum(demo, 120); demo.fuel = 700;
+  [['tank', 'r0_1'], ['tank', 'r0_3'], ['hab', 'r1_0'], ['hab', 'r1_2'], ['farm', 'r1_1'], ['reactor', 'r1_3'], ['rad', 'r2_0'], ['rad', 'r2_2'], ['recyc', 'r2_1'], ['antenna', 'r2_3'], ['engine', 't0'], ['engine', 't1'], ['engine', 't2'], ['shield', 'nose']]
+    .forEach(([type, socket], i) => demo.mods.push({ id: 100 + i, type, socket, prog: 1, dmg: false, hp: 1 }));
+  resetSpace(); ship.root.rotation.set(0, -0.5, 0); ship.setThrust(0); ship.showSockets([]); ship.showEngineering(false);
+  ship.sync(demo, S.shipStats(demo)); space.setYard(demo.L, demo.assign, true, false);
+  cam.r = cam.tr = ship.radius * 2.5; cam.look.set(0, 0, 0); cam.auto = true; cam.shake = 0;
+  $('btn-continue').hidden = !store.load();
+  $('btn-legacy').textContent = `Héritage${meta.points ? ` (${meta.points})` : ''}`;
+}
+
+// Code de sauvegarde : partie en cours et héritage, en texte à copier
+function exportCode() {
+  const data = { k: 'dl1', game: game.state && playing() ? game.state : store.load(), meta };
+  return btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+}
+function importCode(code) {
+  try {
+    const d = JSON.parse(decodeURIComponent(escape(atob(code.trim().replace(/\s+/g, '')))));
+    if (!d || d.k !== 'dl1' || !d.meta) return null;
+    Object.assign(meta, { points: 0, perks: {}, feats: {}, runs: 0, best: 0 }, d.meta); saveMeta(meta);
+    const g = d.game ? S.migrate(d.game) : null;
+    if (g) store.save(g);
+    return { game: !!g };
+  } catch (e) { return null; }
+}
 
 // ---------- Toucher la scène ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function tap(x, y) {
-  if (game.phase !== 'yard' || UI.modalOpen()) return;
+  if (!playing() || UI.modalOpen()) return;
   ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
   const hit = ship.pick(ray); if (!hit) return;
   const s = game.state;
   if (hit.socket && game.placing) {
     const type = game.placing;
-    if (S.startBuild(s, type, hit.socket)) { sfx.place(); UI.toast(`${MODULES[type].name} : chantier lancé, ${MODULES[type].build} jours.`); setPlacing(null); store.save(s); }
+    if (S.startBuild(s, type, hit.socket)) { sfx.place(); UI.toast(`${MODULES[type].name} : chantier lancé.`); setPlacing(null); store.save(s); }
     else { sfx.deny(); UI.toast('Ressources insuffisantes.', 'warn'); setPlacing(null); }
   } else if (hit.modId) {
     const m = s.mods.find(m => m.id === hit.modId); if (m) { sfx.tap(); UI.moduleModal(s, m); }
@@ -145,122 +184,137 @@ function tap(x, y) {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   initAudio();
-  const s = game.state, a = b.dataset.act;
-  if (b.dataset.tab) {
-    const p = $('panel'), same = game.tab === b.dataset.tab && !p.classList.contains('closed');
-    game.tab = b.dataset.tab; p.classList.toggle('closed', same); if (game.placing) setPlacing(null);
+  const s = game.state, a = b.dataset.act, d = b.dataset;
+  if (d.tab) {
+    const p = $('panel'), same = game.tab === d.tab && !p.classList.contains('closed');
+    game.tab = d.tab; p.classList.toggle('closed', same); if (game.placing) setPlacing(null);
     sfx.tap(); refresh(); return;
   }
   switch (a) {
-    case 'new': store.clear(); start(S.newState()); sfx.done(); break;
-    case 'continue': start(store.load() || S.newState()); break;
-    case 'restart': store.clear(); $('fade').classList.add('on'); setTimeout(() => { start(S.newState()); $('fade').classList.remove('on'); }, 1200); break;
+    case 'new': UI.newGameModal(meta); break;
+    case 'start': meta.diff = d.diff; store.clear(); start(S.newState({ diff: d.diff, perks: { ...meta.perks } })); sfx.done(); break;
+    case 'continue': { const sv = store.load(); if (sv) start(sv); else UI.newGameModal(meta); break; }
+    case 'legacy': UI.legacyModal(meta); break;
+    case 'save': UI.saveModal(exportCode()); break;
+    case 'save-copy': { const t = $('save-out'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => UI.toast('Code copié.', 'good'), () => UI.toast('Copie refusée : sélectionnez le code et copiez-le à la main.', 'warn')); break; }
+    case 'save-load': {
+      const r = importCode($('save-in').value);
+      if (!r) { UI.saveModal(exportCode(), 'Ce code n’est pas reconnu. Vérifiez qu’il est complet.'); break; }
+      UI.closeModal(); showTitle(); UI.toast(r.game ? 'Sauvegarde chargée. Touchez Reprendre la partie.' : 'Héritage chargé.', 'good'); break;
+    }
+    case 'perk': if (buyPerk(meta, d.id)) sfx.done(); UI.legacyModal(meta); $('btn-legacy').textContent = `Héritage${meta.points ? ` (${meta.points})` : ''}`; break;
+    case 'restart': $('fade').classList.add('on'); setTimeout(() => { showTitle(); $('fade').classList.remove('on'); }, 1200); break;
     case 'view': UI.closeModal(); break;
     case 'speed': game.speed = { 0: 1, 1: 3, 3: 8, 8: 0 }[game.speed]; sfx.tap(); refresh(); break;
     case 'mute': setSound(!soundOn()); refresh(); break;
-    case 'segment': if (S.addSegment(s)) { sfx.place(); UI.toast('Poutre prolongée : 4 emplacements de plus.'); cam.tr = Math.max(cam.tr, (s.segs * K.SEG_LEN / 2 + 22) * 2.2); } refresh(); break;
+    case 'segment': if (S.addSegment(s)) { sfx.place(); UI.toast('Poutre prolongée : 4 emplacements de plus.'); } refresh(); break;
     case 'pick': {
-      const t = b.dataset.type;
+      const t = d.type;
       if (!S.canAfford(s, MODULES[t].cost)) { sfx.deny(); UI.toast(`Il manque des ressources pour : ${MODULES[t].name}.`, 'warn'); break; }
       sfx.tap(); setPlacing(game.placing === t ? null : t); break;
     }
     case 'cancel-place': setPlacing(null); break;
-    case 'drone': if (S.moveDrone(s, b.dataset.task, +b.dataset.d)) sfx.tap(); refresh(); break;
+    case 'drone': if (S.moveDrone(s, d.task, +d.d)) sfx.tap(); refresh(); break;
     case 'buy-drone': if (S.buyDrone(s)) sfx.place(); refresh(); break;
-    case 'dest': s.dest = b.dataset.dest; sfx.tap(); refresh(); break;
+    case 'tech': if (S.research(s, d.id)) { sfx.done(); UI.toast('Recherche aboutie.', 'good'); } refresh(); break;
+    case 'ration': s.trip.ration = +d.v; sfx.tap(); refresh(); break;
+    case 'births': s.trip.births = +d.v; sfx.tap(); refresh(); break;
+    case 'auto': s.trip.auto = d.v === '1'; sfx.tap(); refresh(); break;
+    case 'dest': s.dest = d.dest; sfx.tap(); refresh(); break;
     case 'launch': UI.launchModal(s); break;
     case 'giveup': finish('frozen', null); break;
     case 'go': UI.closeModal(); beginLaunch(); break;
     case 'close': UI.closeModal(); break;
-    case 'repair': if (S.repair(s, +b.dataset.id)) { sfx.done(); UI.toast('Module réparé.', 'good'); } UI.closeModal(); refresh(); break;
-    case 'demolish': S.demolish(s, +b.dataset.id); UI.closeModal(); refresh(); break;
+    case 'service': if (S.service(s, +d.id)) { sfx.done(); UI.toast('Module remis en état.', 'good'); } else sfx.deny(); if (UI.modalOpen()) UI.closeModal(); refresh(); break;
+    case 'demolish': S.demolish(s, +d.id); UI.closeModal(); refresh(); break;
     case 'choice': {
       const ev = game.event; game.event = null; UI.closeModal();
-      if (ev) { S.resolve(s, ev, +b.dataset.i); if (ev.id === 'final') { game.tab = 'ship'; $('panel').classList.remove('closed'); } }
+      if (ev) { S.resolve(s, ev, +d.i); if (ev.id === 'dustcloud' && +d.i === 0) { for (let i = 0; i < 4; i++) setTimeout(() => fx.impact(), i * 260); cam.shake = 0.8; } if (ev.id === 'final') { game.tab = 'ship'; $('panel').classList.remove('closed'); } }
       refresh(); break;
     }
   }
-  if (s && game.phase === 'yard') store.save(s);
+  if (s && playing() && game.state === s) store.save(s);
 });
 
 function pumpEvents() {
   const s = game.state;
   while (s.queue.length && !game.event) {
     const ev = s.queue.shift();
-    if (ev.silent) { sfx.done(); UI.toast('Construction terminée.', 'good'); continue; }
+    if (ev.id === 'arrive') { beginArrival(); return; }
+    if (ev.id === 'built') {
+      sfx.done(); UI.toast('Construction terminée.', 'good');
+      const v = ship.mods.get(ev.mod); if (v) { const p = new THREE.Vector3(0, v.type === 'engine' || v.type === 'shield' || v.type === 'sail' ? 0 : 5, 0); v.g.localToWorld(p); fx.built(p); }
+      continue;
+    }
+    if (ev.id === 'dust') { fx.impact(); cam.shake = 0.5; continue; }
+    if (ev.id === 'broke') { sfx.alert(); UI.toast(`Panne : ${ev.name}.`, 'warn'); continue; }
     const card = S.eventCard(s, ev); if (!card) continue;
     game.event = ev; if (game.placing) setPlacing(null);
     if (UI.modalOpen()) UI.closeModal();
     UI.eventModal(card);
-    if (ev.id === 'signal' || ev.id === 'decoded') sfx.song(); else sfx.alert();
+    if (ev.id === 'signal' || ev.id === 'decoded' || ev.id === 'contact') sfx.song(); else sfx.alert();
   }
 }
 
-// ---------- Lancement, voyage, arrivée ----------
+// ---------- Lancement, traversée, arrivée ----------
 function caption(t) { const c = $('caption'); c.hidden = !t; c.textContent = t || ''; }
 function beginLaunch() {
   const s = game.state, v = S.voyage(s);
-  s.phase = 'launch'; game.phase = 'launch'; game.seq = { t: 0, v, fail: v.st.gimbal > K.GIMBAL_MAX, step: 0, log: UI.voyageLog(s, v), li: 0, next: 0 };
+  game.phase = 'launch'; game.seq = { t: 0, v, fail: v.st.gimbal > v.st.gimbalMax, step: 0 };
   setPlacing(null); $('hud').hidden = true; ship.showEngineering(false); ship.showSockets([]);
-  cam.auto = false; cam.vt = cam.vp = 0; store.clear();
+  cam.auto = false; cam.vt = cam.vp = 0;
   caption('Allumage');
 }
 function updateSequence(dt) {
   dt *= game.dbg.fast || 1;
   const q = game.seq; q.t += dt; const t = q.t;
-  if (game.phase === 'launch') {
-    const p = THREE.MathUtils.smoothstep(t, 1, 4);
-    ship.setThrust(p); setRumble(p); cam.shake = p * 0.25; cam.tr += dt * 6; cam.theta += dt * 0.05;
-    if (t > 3.5 && q.step === 0) { q.step = 1; caption(''); }
-    if (q.fail) {
-      // Couple non compensé : τ = r × F fait basculer le vaisseau
-      const w = Math.max(0, t - 3); ship.root.rotation.x += dt * w * w * 0.12 * Math.min(3, q.v.st.gimbal / K.GIMBAL_MAX);
-      if (t > 8 && q.step < 2) { q.step = 2; $('fade').classList.add('on'); }
-      if (t > 9.6) failLaunch();
-    } else {
-      const k = THREE.MathUtils.smoothstep(t, 4, 15);
-      space.setCruise(k * 0.55); ship.root.position.z = 0;
-      if (t > 14 && q.step < 2) { q.step = 2; $('fade').classList.add('on'); }
-      if (t > 15.6) { game.phase = 'voyage'; q.t = 0; q.next = 1.2; $('fade').classList.remove('on'); $('voyage').hidden = false; $('voyage-log').innerHTML = ''; space.setCruise(1); ship.setThrust(0); setRumble(0.12); cam.shake = 0; cam.tr = ship.radius * 2.8; cam.auto = true; cam.phi = 1.15; }
-    }
-  } else if (game.phase === 'voyage') {
-    const pos = space.stars.geometry.attributes.position;
-    space.stars.rotation.y += dt * 0.01; void pos;
-    if (t > q.next) {
-      if (q.li < q.log.length) {
-        const [when, text] = q.log[q.li++], box = $('voyage-log');
-        [...box.children].forEach(c => c.classList.add('old')); while (box.children.length > 2) box.firstChild.remove();
-        const p = document.createElement('p'); p.innerHTML = `<span>${when}</span>`; p.append(text); box.appendChild(p);
-        sfx.tap(); q.next = t + 4.2;
-        if (q.li === q.log.length && !q.v.st.sail) { ship.setThrust(0.8); setRumble(0.7); }
-      } else if (q.step < 3) { q.step = 3; $('fade').classList.add('on'); q.next = t + 1.6; }
-      else arrive();
+  const p = THREE.MathUtils.smoothstep(t, 1, 4);
+  ship.setThrust(p); setRumble(p); cam.shake = p * 0.25; cam.tr += dt * 6; cam.theta += dt * 0.05;
+  if (t > 1 && !q.lit) { q.lit = true; const p = new THREE.Vector3(0, 0, -(ship.radius - 22) - 12); ship.root.localToWorld(p); fx.flash(p, 0xffc0d8, 90, 1500); fx.ring(p, 0xff8fb8, 80); fx.burst(p, 120, 0xffb0d0, 30); }
+  if (t > 3.5 && q.step === 0) { q.step = 1; caption(''); }
+  if (q.fail) {
+    // Couple non compensé : τ = r × F fait basculer le vaisseau
+    const w = Math.max(0, t - 3); ship.root.rotation.x += dt * w * w * 0.12 * Math.min(3, q.v.st.gimbal / q.v.st.gimbalMax);
+    if (t > 8 && q.step < 2) { q.step = 2; $('fade').classList.add('on'); }
+    if (t > 9.6) failLaunch();
+  } else {
+    space.setCruise(THREE.MathUtils.smoothstep(t, 4, 15) * 0.55);
+    if (t > 14 && q.step < 2) { q.step = 2; $('fade').classList.add('on'); }
+    if (t > 15.6) {
+      const s = game.state; game.seq = null; setRumble(0.1);
+      S.depart(s); start(s); store.save(s); $('fade').classList.remove('on');
+      UI.toast('La traversée commence. Le vaisseau est entre vos mains.', 'good');
     }
   }
 }
+const q1 = x => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 function failLaunch() {
-  const s = game.state; s.phase = 'yard';
+  const s = game.state, g = game.seq.v.st; game.seq = null;
   const e = s.mods.find(m => m.type === 'engine' && m.prog >= 1 && !m.dmg); if (e) e.dmg = true;
   s.fuel *= 0.9; S.logMsg(s, 'Mise à feu interrompue : poussée désaxée. Un moteur endommagé, 10 % du carburant perdu.', 'warn');
   setRumble(0); $('fade').classList.remove('on'); caption('');
   start(s); game.speed = 0; refresh();
-  UI.modal(`<span class="tag crit">Mise à feu interrompue</span><h2>Le vaisseau part en vrille</h2><p>La ligne de poussée passait à ${q1(game.seq.v.st.gimbal)}° du centre de masse, au-delà des ${K.GIMBAL_MAX}° que les tuyères savent compenser. Les moteurs ont été coupés à temps.</p><p>Un moteur est endommagé. Rééquilibrez les masses autour de la poutre, ou répartissez les moteurs de façon symétrique, avant de réessayer.</p><div class="choices"><button class="primary" data-act="close">Retour au chantier</button></div>`);
+  UI.modal(`<span class="tag crit">Mise à feu interrompue</span><h2>Le vaisseau part en vrille</h2><p>La ligne de poussée passait à ${q1(g.gimbal)}° du centre de masse, au-delà des ${g.gimbalMax}° que les tuyères savent compenser. Les moteurs ont été coupés à temps.</p><p>Un moteur est endommagé. Rééquilibrez les masses autour de la poutre, ou répartissez les moteurs de façon symétrique, avant de réessayer.</p><div class="choices"><button class="primary" data-act="close">Retour au chantier</button></div>`);
   sfx.alert(); store.save(s);
 }
-const q1 = x => x.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
-function arrive() {
-  const q = game.seq, s = game.state, kind = q.v.destId;
-  game.phase = 'arrival'; $('voyage').hidden = true; ship.setThrust(0); setRumble(0);
-  space.setArrival(kind);
-  if (kind === 'barnard' && q.v.survivors > 0) { game.singers = singerShip(); game.singers.rotation.y = -0.5; game.singers.visible = false; scene.add(game.singers); sfx.song(); }
-  cam.look.set(0, 0, 0); cam.tr = ship.radius * 3.4; cam.auto = false; cam.theta = Math.atan2(-SUN_DIR.x, -SUN_DIR.z) + 0.4; cam.phi = Math.acos(-SUN_DIR.y) - 0.12;
-  setTimeout(() => $('fade').classList.remove('on'), 300);
-  setTimeout(() => finish(kind, q.v), 5200);
+function beginArrival() {
+  const s = game.state, res = S.arrival(s), kind = res.destId;
+  game.phase = 'arrival'; $('hud').hidden = true; UI.closeModal(); setPlacing(null); $('hud').hidden = true;
+  $('fade').classList.add('on'); store.clear();
+  setTimeout(() => {
+    space.setArrival(kind); ship.setThrust(0); setRumble(0);
+    if (kind === 'barnard' && res.survivors > 0) { game.singers = singerShip(); game.singers.rotation.y = -0.5; game.singers.visible = false; scene.add(game.singers); sfx.song(); }
+    cam.look.set(0, 0, 0); cam.tr = ship.radius * 3.4; cam.auto = false; cam.theta = Math.atan2(-SUN_DIR.x, -SUN_DIR.z) + 0.4; cam.phi = Math.acos(-SUN_DIR.y) - 0.12;
+    $('fade').classList.remove('on');
+  }, 1500);
+  setTimeout(() => finish(kind, res), 7000);
 }
-function finish(kind, v) {
+function finish(kind, res) {
+  const s = game.state;
   game.phase = 'end'; $('hud').hidden = true; store.clear();
   if (kind === 'frozen') { space.setYard(0.2, { mine: 0, ice: 0, harvest: 0 }, false, true); }
-  $('modal').classList.add('clear'); UI.modal(UI.ending(game.state, v, kind)); sfx.done();
+  const gain = award(meta, s, res);
+  $('modal').classList.add('clear'); UI.modal(UI.ending(s, res, kind, gain)); sfx.done();
 }
 
 // ---------- Boucle ----------
@@ -270,23 +324,32 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now; game.t += dt;
   frameShip();
   const s = game.state;
-  if (game.phase === 'yard' && s) {
+  if (playing() && s) {
     if (!UI.modalOpen() && game.speed) {
-      let days = dt * game.speed / K.DAY_SECONDS;
-      while (days > 0 && !s.queue.length) { const d = Math.min(0.2, days); S.tick(s, d); days -= d; }
+      if (game.phase === 'yard') {
+        let days = dt * game.speed / K.DAY_SECONDS;
+        while (days > 0 && !s.queue.length) { const d = Math.min(0.2, days); S.tick(s, d); days -= d; }
+      } else {
+        let years = dt * game.speed / K.YEAR_SECONDS;
+        while (years > 0 && !s.queue.length) { const d = Math.min(0.02, years); S.tripTick(s, d); years -= d; }
+        if (s.trip.pop < 1 && s.trip.sleepers < 1 && !s.queue.some(e => e.id === 'arrive')) s.queue.push({ id: 'arrive' });
+      }
     }
     pumpEvents();
     game.uiClock += dt; if (game.uiClock > 0.25) { game.uiClock = 0; refresh(); }
-    game.saveClock += dt; if (game.saveClock > 6) { game.saveClock = 0; store.save(s); }
-  } else if (game.seq && (game.phase === 'launch' || game.phase === 'voyage')) updateSequence(dt);
+    game.saveClock += dt; if (game.saveClock > 6 && playing()) { game.saveClock = 0; store.save(s); }
+  } else if (game.seq && game.phase === 'launch') updateSequence(dt);
   if (game.phase !== 'launch') ship.root.rotation.z += dt * 0.03;
-  space.update(dt, game.phase === 'yard' ? game.speed : 1);
+  space.update(dt, playing() ? game.speed : 1);
   ship.update(dt);
   updateCamera(dt);
+  if (cam.shake && game.phase !== 'launch') cam.shake = Math.max(0, cam.shake - dt * 1.2);
+  fx.update(dt, { L: space.sunU.uL.value, thrust: ship.thrust || 0, trip: game.phase === 'trip', speed: game.speed });
+  finalPass.uniforms.uTime.value = game.t % 100;
   if (game.singers) {
     const g = game.singers, e = camera.matrixWorld.elements;
     const right = new THREE.Vector3(e[0], e[1], e[2]), upv = new THREE.Vector3(e[4], e[5], e[6]), fwd = new THREE.Vector3(-e[8], -e[9], -e[10]);
-    if (!g.visible) {      // premier passage : ils arrivent du fond, en haut à gauche de l'image
+    if (!g.visible) {      // premier passage : ils arrivent du fond de l'image
       g.userData.tp = right.clone().multiplyScalar(-ship.radius * 1.7).addScaledVector(upv, ship.radius * 0.5);
       g.position.copy(g.userData.tp).addScaledVector(right, -160).addScaledVector(fwd, 260); g.visible = true;
     }
@@ -304,22 +367,19 @@ function adapt(dt) {
   if (avg > 0.03) {
     if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); }
     else if (space.sunLight.castShadow) space.sunLight.castShadow = false;
-    else bloom.enabled = false;
+    else { bloom.enabled = false; finalPass.enabled = false; }
   }
 }
 
 // ---------- Démarrage ----------
 function boot(data) {
-  const saved = data && data.v === 1 && data.phase === 'yard' ? data : null;
-  // Décor de l'écran-titre : un vaisseau déjà avancé, pour donner envie
-  const demo = S.newState(); demo.segs = 3; demo.day = 120; demo.L = S.lum(120); demo.fuel = 700;
-  [['tank', 'r0_1'], ['tank', 'r0_3'], ['hab', 'r1_0'], ['hab', 'r1_2'], ['farm', 'r1_1'], ['reactor', 'r1_3'], ['rad', 'r2_0'], ['rad', 'r2_2'], ['recyc', 'r2_1'], ['antenna', 'r2_3'], ['engine', 't0'], ['engine', 't1'], ['engine', 't2'], ['shield', 'nose']]
-    .forEach(([type, socket], i) => demo.mods.push({ id: 100 + i, type, socket, prog: 1, dmg: false }));
-  game.state = demo; const st = stats(); ship.sync(demo, st); space.setYard(demo.L, demo.assign, true, false);
-  cam.r = cam.tr = ship.radius * 2.5; game.state = null;
-  if (saved) start(saved); else if (store.load()) $('btn-continue').hidden = false;
+  const saved = S.migrate(data);
+  showTitle();
+  if (saved) start(saved);
   requestAnimationFrame(frame);
+  // Les modèles 3D détaillés arrivent après le premier affichage ; le vaisseau est alors reconstruit avec eux
+  ship.loadModels().then(() => { if (game.state && playing()) refresh(); else if (game.phase === 'title') showTitle(); });
 }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => (game.state && game.phase === 'yard' ? game.state : {}));
+hot?.snapshot?.(() => (game.state && playing() ? game.state : {}));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});

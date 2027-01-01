@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dernière lumière</title>
-<meta name="claude:search" content="Dernière lumière est un jeu 3D de construction, de gestion et de survie en français, jouable au doigt sur iPhone et iPad. Le Soleil s'éteint, dévoré par un voile de poussière vivante, et le joueur assemble module par module un vaisseau en orbite pour fuir vers une autre étoile. Il gère alliage, glace, carburant, énergie, drones et passagers, avec une vraie physique de fusée, de chaleur et d'équilibre des masses. Jeu de stratégie spatiale, city-builder orbital, science-fiction.">
+<meta name="claude:search" content="Dernière lumière est un jeu 3D de construction, de gestion et de survie en français, jouable au doigt sur iPhone et iPad. Le Soleil s'éteint, dévoré par un voile de poussière vivante, et le joueur assemble module par module un vaisseau en orbite pour fuir vers une autre étoile. Il gère alliage, glace, carburant, énergie, drones, recherche et passagers, avec une vraie physique de fusée, de chaleur et d'équilibre des masses, puis mène la traversée sur plusieurs générations : pannes, rations, naissances, événements illustrés. Jeu de stratégie spatiale, city-builder orbital, science-fiction.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -31,10 +31,7 @@
   <div id="place" hidden><span id="place-text"></span><button type="button" data-act="cancel-place">Annuler</button></div>
   <section id="panel" aria-live="off"><div id="panel-body"></div></section>
   <nav id="bar">
-    <button type="button" data-tab="build">Construire</button>
-    <button type="button" data-tab="drones">Drones</button>
-    <button type="button" data-tab="ship">Vaisseau</button>
-    <button type="button" data-tab="log">Journal</button>
+    <div id="tabs"></div>
     <button type="button" id="speed" data-act="speed" aria-label="Vitesse du temps">×1</button>
     <button type="button" id="mute" data-act="mute" aria-label="Couper ou remettre le son">Son</button>
   </nav>
@@ -42,22 +39,24 @@
 
 <div id="toasts" aria-live="polite"></div>
 
-<div id="voyage" hidden><div id="voyage-log"></div></div>
 <div id="caption" hidden></div>
 
 <div id="title">
   <div class="title-card">
     <p class="eyebrow">An 2071 · orbite haute</p>
     <h1>Dernière lumière</h1>
-    <p class="pitch">Une poussière vivante dévore le Soleil. Il reste 330 jours avant qu’elle n’atteigne la Terre. Vous dirigez le dernier chantier orbital : construisez le vaisseau qui emportera ce qui peut l’être vers une autre étoile.</p>
+    <p class="pitch">Une poussière vivante dévore le Soleil. Vous dirigez le dernier chantier orbital. Construisez le vaisseau avant que le Voile n’atteigne la Terre, puis menez-le, génération après génération, jusqu’à une autre étoile.</p>
     <ul class="how">
       <li><b>Glissez</b> pour tourner autour du vaisseau, <b>pincez</b> pour zoomer.</li>
-      <li><b>Construire</b> : choisissez un module, puis touchez un emplacement orange.</li>
+      <li><b>Bâtir</b> : choisissez un module, puis touchez un emplacement orange.</li>
       <li><b>Vaisseau</b> : la physique décide. Masse, carburant, chaleur, équilibre.</li>
+      <li><b>Traversée</b> : des décennies de pannes, de naissances et de choix à bord.</li>
     </ul>
     <div class="choices">
       <button type="button" class="primary" data-act="new">Commencer</button>
       <button type="button" data-act="continue" id="btn-continue" hidden>Reprendre la partie</button>
+      <button type="button" data-act="legacy" id="btn-legacy">Héritage</button>
+      <button type="button" data-act="save">Sauvegarde</button>
     </div>
     <p id="boot-error" hidden></p>
   </div>

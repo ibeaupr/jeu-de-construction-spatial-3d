@@ -115,18 +115,7 @@ const BUILD = {
     g.add(mesh(zCyl(1.1, 1.1, 2.2, 20), MAT.dark, 0, 0, -1.1), mesh(new THREE.SphereGeometry(1.25, 20, 14), MAT.foil, 0, 0, -1.2));
     const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(0.55 + 1.9 * Math.pow(t, 0.62), t * 5)); }
     g.add(mesh(new THREE.LatheGeometry(pts, 36).rotateX(-Math.PI / 2), MAT.nozzle, 0, 0, -2.2));
-    u.plumeU = { uTime: { value: 0 }, uPow: { value: 0 } };
-    u.plume = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 0.4, 46, 28, 20, true).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
-      uniforms: u.plumeU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv=uv; vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `precision highp float; uniform float uTime,uPow; varying vec2 vUv; varying vec3 vP; ${NOISE}
-        void main(){ float t=1.0-vUv.y; float n=snoise(vec3(vP.x*0.5,vP.y*0.5,vP.z*0.25+uTime*14.0))*0.5+0.5;
-          float a=pow(1.0-t,2.2)*(0.55+0.45*n)*uPow; vec3 c=mix(vec3(1.0,0.2,0.45),vec3(1.0,0.85,0.75),pow(1.0-t,6.0));
-          gl_FragColor=vec4(c*a*3.2,1.0); }`,
-    }));
-    u.plume.position.z = -7.2 - 23; u.plume.visible = false; g.add(u.plume);
-    u.flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff7aa0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
-    u.flare.position.z = -7; u.flare.scale.set(16, 16, 1); g.add(u.flare);
+    addPlume(g, u, -7.2);
   },
   shield(g) {          // face vers +Z
     g.add(mesh(new THREE.ConeGeometry(8.5, 3.2, 48, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.85, metalness: 0.3, side: THREE.DoubleSide }), 0, 0, 1.6));
@@ -139,6 +128,62 @@ const BUILD = {
     for (let i = 0; i < 8; i++) { const s = mesh(new THREE.CylinderGeometry(0.07, 0.07, 17, 6), MAT.truss); s.rotation.z = i * Math.PI / 4; s.translateY(12.5); g.add(s); }
   },
 };
+
+function addPlume(g, u, z) {      // z : sortie de tuyère
+  u.plumeU = { uTime: { value: 0 }, uPow: { value: 0 } };
+  u.plume = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 0.4, 46, 28, 20, true).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: u.plumeU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv=uv; vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: `precision highp float; uniform float uTime,uPow; varying vec2 vUv; varying vec3 vP; ${NOISE}
+      void main(){ float t=1.0-vUv.y; float n=snoise(vec3(vP.x*0.5,vP.y*0.5,vP.z*0.25+uTime*14.0))*0.5+0.5;
+        float a=pow(1.0-t,2.2)*(0.55+0.45*n)*uPow; vec3 c=mix(vec3(1.0,0.2,0.45),vec3(1.0,0.85,0.75),pow(1.0-t,6.0));
+        gl_FragColor=vec4(c*a*3.2,1.0); }`,
+  }));
+  u.plume.position.z = z - 23; u.plume.visible = false; g.add(u.plume);
+  u.flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff7aa0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+  u.flare.position.z = z + 0.2; u.flare.scale.set(16, 16, 1); g.add(u.flare);
+}
+
+// Formes simples pour les modules dont le modèle détaillé n'est pas (encore) chargé
+BUILD.lab = g => { g.add(arm(3), mesh(new THREE.BoxGeometry(4, 4, 6.5), MAT.hull, 0, 5, 0), mesh(zCyl(0.7, 0.7, 3, 14), MAT.dark, 1.2, 6.4, 4), mesh(new THREE.SphereGeometry(1.1, 16, 10), MAT.glass, 0, 7.2, -1.5)); };
+BUILD.workshop = g => { g.add(arm(3), mesh(new THREE.BoxGeometry(4.4, 3.6, 7), MAT.dark, 0, 4.8, 0), mesh(new THREE.BoxGeometry(0.5, 2.6, 0.5), MAT.truss, 1, 7.6, 2), mesh(new THREE.BoxGeometry(3, 0.4, 0.4), MAT.truss, 0, 8.8, 2)); };
+BUILD.hold = g => { g.add(arm(2.6)); for (const [y, z] of [[4, -1.7], [4, 1.7], [6.6, -1.7], [6.6, 1.7]]) g.add(mesh(new THREE.BoxGeometry(3.6, 2.4, 3.2), MAT.hull, 0, y, z)); };
+
+// Modèles détaillés (GLB) : orientation, taille et position de chacun dans le repère du module
+const H = Math.PI / 2;
+const MODELS = {
+  hab:      { rot: [0, H, 0], size: 9.2, pos: [0, 5.5, 0], arm: 3.2 },
+  recyc:    { rot: [0, H, 0], size: 8, pos: [0, 5.3, 0], arm: 3 },
+  tank:     { rot: [0, 0, 0], size: 6.6, pos: [0, 5.8, 0], arm: 2.6 },
+  reactor:  { rot: [0, H, 0], size: 7, pos: [0, 6.4, 0], arm: 4.6 },
+  cryo:     { rot: [0, H, 0], size: 8.8, pos: [0, 5.1, 0], arm: 3 },
+  lab:      { rot: [0, H, 0], size: 7, pos: [0, 5.4, 0], arm: 3 },
+  workshop: { rot: [0, H, 0], size: 8, pos: [0, 5.2, 0], arm: 3 },
+  hold:     { rot: [0, 0, 0], size: 6.4, pos: [0, 5.6, 0], arm: 2.6 },
+  antenna:  { rot: [0, 0, 0], size: 8, pos: [0, 5.2, 0], arm: 1.5 },
+  engine:   { rot: [H, 0, 0], size: 8.4, pos: [0, 0, -4.2] },
+  core:     { rot: [0, H, 0], size: 9.4, pos: [0, 0, 0.5] },
+};
+const LIB = {};
+function normalize(scene, cfg) {
+  const box = new THREE.Box3().setFromObject(scene), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  scene.position.sub(c);
+  const h = new THREE.Group(); h.add(scene); h.rotation.set(...cfg.rot); h.scale.setScalar(cfg.size / Math.max(sz.x, sz.y, sz.z)); h.position.set(...cfg.pos);
+  const o = new THREE.Group(); o.add(h);
+  o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  return o;
+}
+function buildModule(type, g, u) {
+  const cfg = MODELS[type];
+  if (!LIB[type]) return BUILD[type](g, u);
+  if (cfg.arm) g.add(arm(cfg.arm));
+  g.add(LIB[type].clone());
+  if (type === 'engine') addPlume(g, u, -8.4);
+  if (type === 'tank') {
+    u.fuelGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff3a78, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+    u.fuelGlow.position.set(0, 5.8, 0); u.fuelGlow.scale.set(13, 13, 1); g.add(u.fuelGlow);
+  }
+}
 
 function segmentMesh() {
   const g = new THREE.Group(), L = K.SEG_LEN, c = 1.15;
@@ -191,7 +236,7 @@ export class ShipView {
       const so = socks[m.socket]; if (!so) continue;
       if (!v) {
         v = { g: new THREE.Group(), u: {}, built: null, type: m.type };
-        BUILD[m.type](v.g, v.u); v.g.userData.modId = m.id;
+        buildModule(m.type, v.g, v.u); v.g.userData.modId = m.id;
         v.g.traverse(o => { if (o.isMesh) o.userData.mat = o.material; });
         v.alert = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff3b2f, blending: THREE.AdditiveBlending, depthTest: false, transparent: true }));
         v.alert.position.set(0, so.kind === 'radial' ? 5.5 : 0, 0); v.alert.scale.set(9, 9, 1); v.alert.visible = false; v.g.add(v.alert);
@@ -204,9 +249,11 @@ export class ShipView {
       if (built !== v.built) {
         v.built = built;
         v.g.traverse(o => { if (o.isMesh) { o.material = built ? o.userData.mat : MAT.ghost; o.castShadow = built && o.userData.mat !== MAT.glass && o.userData.mat !== MAT.sail; } });
+        v.g.traverse(o => { if (o.isSprite && o !== v.alert && o !== v.weld) o.visible = built; });
         if (v.u.plume) { v.u.plume.material = v.u.plume.userData.mat; v.u.plume.castShadow = false; }
       }
       v.weld.visible = !built; v.prog = m.prog; v.alert.visible = m.dmg;
+      if (v.u.fuelGlow) v.u.fuelGlow.material.opacity = built && stats.fuelCap ? 0.55 * stats.fuel / stats.fuelCap : 0;
       if (v.u.fuelMat) v.u.fuelMat.emissiveIntensity = built && stats.fuelCap ? 0.1 + 1.8 * stats.fuel / stats.fuelCap : 0;
       if (v.u.radMat) v.u.radMat.emissiveIntensity = built ? THREE.MathUtils.clamp((stats.temp - 400) / 350, 0, 1.4) * 0.7 : 0;
     }
@@ -219,6 +266,18 @@ export class ShipView {
       p.needsUpdate = true; this.axis.computeLineDistances();
     }
     this.hasEngine = !!stats.thrustPos;
+  }
+
+  // Charge les modèles détaillés, puis reconstruit le vaisseau avec eux
+  async loadModels() {
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      await Promise.all(Object.keys(MODELS).map(t => loader.loadAsync(`models/${t}.glb`).then(g => { LIB[t] = normalize(g.scene, MODELS[t]); }, () => {})));
+    } catch (e) { return; }
+    for (const v of this.mods.values()) this.root.remove(v.g);
+    this.mods.clear();
+    if (LIB.core) { const z = this.core.position.z, tz = this.core.userData.tz; this.root.remove(this.core); this.core = LIB.core.clone(); this.core.position.z = z; this.core.userData.tz = tz; this.root.add(this.core); }
   }
 
   place(g, so, snap) {
@@ -250,6 +309,7 @@ export class ShipView {
   }
 
   setThrust(p) {
+    this.thrust = p;
     for (const v of this.mods.values()) if (v.u.plume && v.built) {
       v.u.plume.visible = p > 0.001; v.u.plumeU.uPow.value = p; v.u.flare.material.opacity = Math.min(1, p);
     }

@@ -2,13 +2,20 @@
 
 Jeu 3D de construction, de gestion et de survie, jouable au doigt sur iPhone et iPad (et à la souris sur ordinateur).
 
-Une poussière vivante, le Voile, dévore le Soleil. Vous avez 330 jours pour assembler en orbite, module par module, le vaisseau qui emportera ce qui peut l'être vers une autre étoile.
+Une poussière vivante, le Voile, dévore le Soleil. Vous dirigez le dernier chantier orbital : assemblez le vaisseau module par module avant que le Voile n'atteigne la Terre, puis menez-le, génération après génération, jusqu'à une autre étoile.
+
+## Le jeu
+
+- **Acte I, le chantier** : 480 jours pour construire. Quinze types de modules, drones à répartir, dix recherches, événements illustrés.
+- **Acte II, la traversée** : des décennies de route à gérer. Usure et pannes, pièces en soute, rations, naissances, moral, une douzaine d'événements à choix.
+- **Héritage** : chaque traversée rapporte des points à dépenser en avantages permanents. Trois difficultés, dix défis, quatre fins.
+- **Sauvegarde** : automatique sur l'appareil, plus un code à copier pour transférer la partie.
 
 ## Jouer
 
 Le jeu est un site statique : aucune installation, aucune compilation.
 
-- **En ligne** : activer GitHub Pages (Settings → Pages → branche `main`, dossier racine), puis ouvrir l'adresse indiquée.
+- **En ligne** : https://ibeaupr.github.io/jeu-de-construction-spatial-3d/
 - **En local** : servir le dossier avec n'importe quel serveur web, par exemple `python3 -m http.server`, puis ouvrir `http://localhost:8000`.
 
 Une connexion est nécessaire : three.js et les polices sont chargées depuis des CDN publics.
@@ -17,18 +24,21 @@ Une connexion est nécessaire : three.js et les polices sont chargées depuis de
 
 | Fichier | Rôle |
 | --- | --- |
-| `index.html` | Page et structure de l'interface |
-| `css/style.css` | Styles |
-| `js/data.js` | Modules, destinations, constantes physiques |
-| `js/sim.js` | Simulation : économie, physique du vaisseau, événements (sans DOM ni 3D) |
+| `index.html`, `css/style.css` | Page, structure de l'interface, styles |
+| `js/data.js` | Modules, recherches, destinations, héritage, constantes physiques |
+| `js/sim.js` | Simulation : économie, physique du vaisseau, traversée, événements (sans DOM ni 3D) |
+| `js/meta.js` | Héritage : points, avantages, défis |
 | `js/space.js` | Décor : ciel, Soleil, Terre, Voile, drones |
-| `js/shipview.js` | Modèles 3D du vaisseau et points d'ancrage |
+| `js/shipview.js` | Vaisseau en 3D, chargement des modèles, points d'ancrage |
+| `js/fx.js` | Effets : reflets d'objectif, étincelles, ondes de choc, traînées, passe finale |
 | `js/ui.js` | Bandeau, panneaux, fiches, écrans de fin |
 | `js/audio.js` | Son procédural |
-| `js/main.js` | Rendu, caméra tactile, actions, lancement et voyage |
+| `js/main.js` | Rendu, caméra tactile, actions, lancement, traversée, arrivée |
+| `models/*.glb` | Modèles 3D des modules (générés avec Higgsfield, compressés meshopt + WebP) |
+| `img/*.jpg` | Illustrations des événements et des fins (générées avec Higgsfield) |
 
 ## Physique
 
 - Équation de Tsiolkovski : Δv = vₑ · ln(m₀ / m₁)
 - Équilibre thermique des radiateurs : P = ε σ A T⁴
-- Centre de masse et ligne de poussée : au-delà de 6° de cardan, le vaisseau part en vrille
+- Centre de masse et ligne de poussée : au-delà du débattement des tuyères, le vaisseau part en vrille
