@@ -184,17 +184,29 @@ const MODELS = {
   core:     { rot: [0, H, 0], size: 9.4, pos: [0, 0, 0.5] },
 };
 const LIB = {};
+// Chargement à la demande : un modèle n'occupe la mémoire graphique que s'il sert.
+// Sur grand écran, les modules du vaisseau sont pris en haute définition.
+let LOADER = null; const PENDING = {}, FRESH = new Set();
+const HD = new Set(['hab', 'recyc', 'tank', 'reactor', 'engine', 'cryo', 'core', 'antenna', 'lab', 'workshop', 'hold', 'obs', 'garden', 'hangar', 'laser', 'truss', 'farm', 'shield', 'singer']);
+export const QUALITY = { hd: Math.min(screen.width, screen.height) >= 700 };
+function fetchModel(t) {
+  if (LIB[t]) return Promise.resolve(true);
+  if (!LOADER || !MODELS[t]) return Promise.resolve(false);
+  return PENDING[t] ||= LOADER.loadAsync(`models/${QUALITY.hd && HD.has(t) ? 'hd/' : ''}${t}.glb`).then(g => { LIB[t] = normalize(g.scene, MODELS[t]); FRESH.add(t); return true; }, () => false);
+}
+export function loadModels(names) { return Promise.all(names.map(fetchModel)); }
 function normalize(scene, cfg) {
   const box = new THREE.Box3().setFromObject(scene), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
   scene.position.sub(c);
   const h = new THREE.Group(); h.add(scene); h.rotation.set(...cfg.rot); h.scale.setScalar(cfg.size / Math.max(sz.x, sz.y, sz.z)); h.position.set(...cfg.pos);
   const o = new THREE.Group(); o.add(h);
-  o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (m.material[k]) m.material[k].anisotropy = 8; } });
   return o;
 }
 export function getModel(name) { return LIB[name] ? LIB[name].clone() : null; }
 function buildModule(type, g, u) {
   const cfg = MODELS[type];
+  fetchModel(type);
   if (!LIB[type]) return BUILD[type](g, u);
   if (cfg.arm) g.add(arm(cfg.arm));
   u.model = LIB[type].clone(); g.add(u.model);
@@ -243,6 +255,12 @@ export class ShipView {
   }
 
   sync(state, stats) {
+    if (FRESH.size) {      // des modèles détaillés viennent d'arriver : on remplace les formes simples
+      for (const [id, v] of this.mods) if (FRESH.has(v.type)) { this.root.remove(v.g); this.mods.delete(id); }
+      if (FRESH.has('truss')) { for (const sg of this.segs) this.segGroup.remove(sg); this.segs = []; }
+      if (FRESH.has('core')) { const z = this.core.position.z; this.root.remove(this.core); this.core = LIB.core.clone(); this.core.position.z = z; this.root.add(this.core); }
+      FRESH.clear();
+    }
     // Segments de poutre
     while (this.segs.length < state.segs) { const s = segmentMesh(); this.segGroup.add(s); this.segs.push(s); }
     while (this.segs.length > state.segs) this.segGroup.remove(this.segs.pop());
@@ -291,17 +309,15 @@ export class ShipView {
   }
 
   // Charge les modèles détaillés, puis reconstruit le vaisseau avec eux
+  // Prépare le chargeur et charge l'ossature ; les autres modèles arrivent à la demande
   async loadModels() {
     try {
       const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')]);
-      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      await Promise.all(Object.keys(MODELS).map(t => loader.loadAsync(`models/${t}.glb`).then(g => { LIB[t] = normalize(g.scene, MODELS[t]); }, () => {})));
-    } catch (e) { return; }
-    for (const v of this.mods.values()) this.root.remove(v.g);
-    this.mods.clear();
-    if (LIB.truss) { for (const sg of this.segs) this.segGroup.remove(sg); this.segs = []; }
-    if (LIB.core) { const z = this.core.position.z, tz = this.core.userData.tz; this.root.remove(this.core); this.core = LIB.core.clone(); this.core.position.z = z; this.core.userData.tz = tz; this.root.add(this.core); }
+      LOADER = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      await loadModels(['core', 'truss']);
+    } catch (e) { /* on garde les formes simples */ }
   }
+  stale() { return FRESH.size > 0; }
 
   place(g, so, snap) {
     g.userData.tp = new THREE.Vector3().fromArray(so.pos);

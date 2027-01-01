@@ -14,7 +14,7 @@ import { loadMeta, saveMeta, buyPerk, award } from './meta.js';
 import * as S from './sim.js';
 import * as UI from './ui.js';
 import { Space, SUN_DIR } from './space.js';
-import { ShipView, singerShip } from './shipview.js';
+import { ShipView, singerShip, loadModels } from './shipview.js';
 import { initAudio, setSound, soundOn, setRumble, sfx } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -31,7 +31,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 const small = Math.min(innerWidth, innerHeight) < 500;
 let pixelRatio = Math.min(devicePixelRatio || 1, small ? 1.75 : 2);
 renderer.setPixelRatio(pixelRatio);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 12000);
@@ -82,7 +82,7 @@ function updateCamera(dt) {
   if (cam.auto) cam.theta += dt * 0.04;
   if (!ptr.size) { cam.theta += cam.vt; cam.phi += cam.vp; cam.vt *= 0.9; cam.vp *= 0.9; }
   cam.phi = THREE.MathUtils.clamp(cam.phi, 0.15, Math.PI - 0.15);
-  const min = ship.radius * 1.25, max = ship.radius * 5;
+  const min = ship.radius * 0.6, max = ship.radius * 5;
   if (game.phase === 'yard' || game.phase === 'trip' || game.phase === 'title') cam.tr = THREE.MathUtils.clamp(cam.tr, min, max);
   cam.r += (cam.tr - cam.r) * Math.min(1, dt * 6);
   camera.position.setFromSphericalCoords(cam.r, cam.phi, cam.theta).add(cam.look);
@@ -131,7 +131,7 @@ function start(state) {
   if (game.singers) { scene.remove(game.singers); game.singers = null; }
   ambient.restore(); endCine(); game.final = null; game.whisperAt = game.t + 40;
   resetSpace();
-  if (trip) { space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); space.setSky('trip'); cam.auto = true; }
+  if (trip) { loadModels(['singer']); space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); space.setSky('trip'); cam.auto = true; }
   cam.look.set(0, 0, 0); cam.shake = 0;
   refresh(); cam.tr = ship.radius * 2.6;
 }
@@ -148,7 +148,7 @@ function showTitle() {
   [['tank', 'r0_1'], ['tank', 'r0_3'], ['hab', 'r1_0'], ['hab', 'r1_2'], ['farm', 'r1_1'], ['reactor', 'r1_3'], ['rad', 'r2_0'], ['rad', 'r2_2'], ['recyc', 'r2_1'], ['antenna', 'r2_3'], ['engine', 't0'], ['engine', 't1'], ['engine', 't2'], ['shield', 'nose']]
     .forEach(([type, socket], i) => demo.mods.push({ id: 100 + i, type, socket, prog: 1, dmg: false, hp: 1 }));
   resetSpace(); ship.root.rotation.set(0, -0.5, 0); ship.setThrust(0); ship.showSockets([]); ship.showEngineering(false);
-  ship.sync(demo, S.shipStats(demo)); space.setYard(demo.L, demo.assign, true, false);
+  game.demo = demo; ship.sync(demo, S.shipStats(demo)); space.setYard(demo.L, demo.assign, true, false);
   cam.r = cam.tr = ship.radius * 2.5; cam.look.set(0, 0, 0); cam.auto = true; cam.shake = 0;
   $('btn-continue').hidden = !store.load();
   $('btn-legacy').textContent = `Héritage${meta.points ? ` (${meta.points})` : ''}`;
@@ -370,6 +370,7 @@ function frame(now) {
     game.uiClock += dt; if (game.uiClock > 0.25) { game.uiClock = 0; refresh(); }
     game.saveClock += dt; if (game.saveClock > 6 && playing()) { game.saveClock = 0; store.save(s); }
   } else if (game.seq && game.phase === 'launch') updateSequence(dt);
+  else if (game.phase === 'title' && game.demo && ship.stale()) ship.sync(game.demo, S.shipStats(game.demo));
   if (game.phase !== 'launch') ship.root.rotation.z += dt * 0.03;
   space.update(dt, playing() ? game.speed : 1);
   ship.update(dt);

@@ -1,7 +1,7 @@
 // Décor en 3D : cale sèche autour du vaisseau, station orbitale, astéroïdes,
 // navettes et drones qui remplacent les simples points lumineux quand ils passent près.
 import * as THREE from 'three';
-import { getModel } from './shipview.js';
+import { getModel, loadModels } from './shipview.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -13,8 +13,10 @@ export class Props {
   }
 
   // À appeler une fois les modèles chargés
-  build() {
-    if (this.ready) return; this.ready = true;
+  async build() {
+    if (this.started) return; this.started = true;
+    await loadModels(['dock', 'station', 'asteroid', 'shuttle', 'drone']);
+    this.ready = true;
     // Cale sèche : deux portiques de part et d'autre du vaisseau
     for (const [y, rz] of [[-44, 0], [44, Math.PI]]) {
       const m = getModel('dock'); if (!m) break;

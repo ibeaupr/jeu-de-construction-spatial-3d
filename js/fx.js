@@ -183,7 +183,7 @@ export const FinalShader = {
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime,uAmount; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
-      vec2 c=vUv-0.5; float r2=dot(c,c); vec2 off=c*r2*0.012*uAmount;
+      vec2 c=vUv-0.5; float r2=dot(c,c); vec2 off=c*r2*0.005*uAmount;
       vec3 col=vec3(texture2D(tDiffuse,vUv+off).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-off).b);
       col*=1.0-0.55*smoothstep(0.18,0.75,r2)*uAmount;
       col+=(hash(vUv*vec2(1920.0,1080.0)+uTime)-0.5)*0.022*uAmount;
