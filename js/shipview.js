@@ -173,6 +173,9 @@ const MODELS = {
   farm:     { rot: [0, 0, 0], size: 9.2, pos: [0, 5.5, 0], arm: 3.2 },
   shield:   { rot: [0, 0, 0], size: 17.5, pos: [0, 0, 3.4] },
   truss:    { rot: [0, H, 0], size: 10.2, pos: [0, 0, 0] },
+  solar:    { rot: [0, 0, -H], size: 15, pos: [0, 8, 0] },
+  rad:      { rot: [0, 0, -H], size: 11.5, pos: [0, 7.6, 0], arm: 2 },
+  sail:     { rot: [0, 0, 0], size: 42, pos: [0, 0, 0] },
   // Décor
   dock:     { rot: [0, H, 0], size: 64, pos: [0, 0, 0] },
   station:  { rot: [0, 0, 0], size: 170, pos: [0, 0, 0] },
@@ -187,7 +190,7 @@ const LIB = {};
 // Chargement à la demande : un modèle n'occupe la mémoire graphique que s'il sert.
 // Sur grand écran, les modules du vaisseau sont pris en haute définition.
 let LOADER = null; const PENDING = {}, FRESH = new Set();
-const HD = new Set(['hab', 'recyc', 'tank', 'reactor', 'engine', 'cryo', 'core', 'antenna', 'lab', 'workshop', 'hold', 'obs', 'garden', 'hangar', 'laser', 'truss', 'farm', 'shield', 'singer']);
+const HD = new Set(['hab', 'recyc', 'tank', 'reactor', 'engine', 'cryo', 'core', 'antenna', 'lab', 'workshop', 'hold', 'obs', 'garden', 'hangar', 'laser', 'truss', 'farm', 'shield', 'singer', 'solar', 'rad', 'sail']);
 export const QUALITY = { hd: Math.min(screen.width, screen.height) >= 700 };
 function fetchModel(t) {
   if (LIB[t]) return Promise.resolve(true);
@@ -211,6 +214,11 @@ function buildModule(type, g, u) {
   if (cfg.arm) g.add(arm(cfg.arm));
   u.model = LIB[type].clone(); g.add(u.model);
   if (type === 'engine') addPlume(g, u, -8.4);
+  if (type === 'rad') {       // le radiateur rougit avec la température
+    u.radMats = [];
+    u.model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.emissive = new THREE.Color(0xff3200); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0; u.radMats.push(o.material); } });
+  }
+  if (type === 'sail') u.model.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.side = THREE.DoubleSide; o.userData.noShadow = true; } });
   if (type === 'tank') {
     u.fuelGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff3a78, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     u.fuelGlow.position.set(0, 5.8, 0); u.fuelGlow.scale.set(13, 13, 1); g.add(u.fuelGlow);
@@ -287,7 +295,7 @@ export class ShipView {
       const built = m.prog >= 1;
       if (built !== v.built) {
         v.built = built;
-        v.g.traverse(o => { if (o.isMesh) { o.material = built ? o.userData.mat : MAT.ghost; o.castShadow = built && o.userData.mat !== MAT.glass && o.userData.mat !== MAT.sail; } });
+        v.g.traverse(o => { if (o.isMesh) { o.material = built ? o.userData.mat : MAT.ghost; o.castShadow = built && o.userData.mat !== MAT.glass && o.userData.mat !== MAT.sail && !o.userData.noShadow; } });
         v.g.traverse(o => { if (o.isSprite && o !== v.alert && o !== v.weld) o.visible = built; });
         if (v.u.plume) { v.u.plume.material = v.u.plume.userData.mat; v.u.plume.castShadow = false; }
       }
@@ -295,6 +303,7 @@ export class ShipView {
       v.g.scale.setScalar(1 + 0.1 * ((m.lvl || 1) - 1));
       if (v.u.fuelGlow) v.u.fuelGlow.material.opacity = built && stats.fuelCap ? 0.55 * stats.fuel / stats.fuelCap : 0;
       if (v.u.fuelMat) v.u.fuelMat.emissiveIntensity = built && stats.fuelCap ? 0.1 + 1.8 * stats.fuel / stats.fuelCap : 0;
+      if (v.u.radMats) for (const rm of v.u.radMats) rm.emissiveIntensity = built ? THREE.MathUtils.clamp((stats.temp - 450) / 350, 0, 1.4) * 0.28 : 0;
       if (v.u.radMat) v.u.radMat.emissiveIntensity = built ? THREE.MathUtils.clamp((stats.temp - 400) / 350, 0, 1.4) * 0.7 : 0;
     }
     for (const [id, v] of this.mods) if (!seen.has(id)) { this.root.remove(v.g); this.mods.delete(id); }
