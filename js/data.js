@@ -44,6 +44,14 @@ export const MODULES = {
              desc: 'En route : usure réduite de 30 %, réparations automatiques et construction de modules avec les pièces en soute.' },
   hold:    { name: 'Soute', slot: 'radial', mass: 20, cost: { alloy: 50 }, build: 3, cargo: 400, wear: 0.3,
              desc: '+400 t d’alliage et de glace emportés. En route, c’est la seule réserve de pièces et d’eau.' },
+  obs:     { name: 'Observatoire', slot: 'radial', mass: 40, cost: { alloy: 110, ice: 10 }, build: 5, power: -1, sci: 0.5, wear: 0.7,
+             desc: 'Voit venir la poussière : impacts divisés par deux en route. +0,5 science par jour.' },
+  garden:  { name: 'Jardin', slot: 'radial', mass: 80, cost: { alloy: 120, ice: 100 }, build: 7, power: -2, heat: 0.5, food: 40,
+             desc: 'Des arbres sous un dôme. Nourrit 40 personnes et soutient le moral pendant la traversée.' },
+  hangar:  { name: 'Hangar à navettes', slot: 'radial', mass: 90, cost: { alloy: 170 }, build: 8, power: -1, wear: 0.6,
+             desc: 'Embarquement deux fois plus rapide au chantier, escales deux fois plus riches en route.' },
+  laser:   { name: 'Déflecteur', slot: 'radial', mass: 50, cost: { alloy: 150 }, build: 7, power: -4, heat: 1,
+             desc: 'Vaporise les grains de poussière avant l’impact : deux tiers des impacts évités.' },
   shield:  { name: 'Bouclier', slot: 'nose', mass: 150, cost: { alloy: 220, ice: 100 }, build: 10, wear: 0.4,
              desc: 'À 5 % de la vitesse de la lumière, un grain de poussière frappe comme un obus.' },
   antenna: { name: 'Antenne', slot: 'radial', mass: 30, cost: { alloy: 80 }, build: 4, power: -1, wear: 0.6,
@@ -53,7 +61,7 @@ export const MODULES = {
   sail:    { name: 'Voile-miroir', slot: 'collar', mass: 40, cost: { alloy: 250 }, build: 12, locked: true, wear: 0.4,
              desc: 'Freine sur la lumière de l’étoile d’arrivée : tout le carburant sert à accélérer.' },
 };
-export const BUILD_ORDER = ['tank', 'engine', 'hab', 'farm', 'recyc', 'reactor', 'solar', 'rad', 'lab', 'workshop', 'hold', 'shield', 'antenna', 'cryo', 'sail'];
+export const BUILD_ORDER = ['tank', 'engine', 'hab', 'farm', 'recyc', 'reactor', 'solar', 'rad', 'lab', 'workshop', 'hold', 'obs', 'garden', 'hangar', 'laser', 'shield', 'antenna', 'cryo', 'sail'];
 
 export const TECHS = {
   drones2:  { name: 'Essaims autonomes', cost: 60, desc: 'Rendement des drones +30 %.' },
@@ -78,6 +86,10 @@ export const TASKS = {
   ice:     { name: 'Comètes', unit: 'glace' },
   harvest: { name: 'Moisson du Voile', unit: 'noctiles' },
 };
+
+// Modules améliorables : chaque niveau ajoute 50 % de rendement et 25 % de masse
+export const UPGRADABLE = ['hab', 'farm', 'recyc', 'tank', 'reactor', 'solar', 'rad', 'lab', 'hold', 'cryo', 'garden'];
+export const MAX_LEVEL = 3;
 
 export const DIFFS = {
   easy:   { name: 'Apprenti', days: 1.25, wear: 0.8, desc: '600 jours de chantier, usure douce.' },
@@ -105,4 +117,7 @@ export const FEATS = {
   savant:   'Terminer toutes les recherches',
   dur:      'Arriver en difficulté Survivant',
   chant:    'Répondre aux Chanteurs',
+  verite:   'Dire la vérité au bord',
+  choeur:   'Rejoindre le Chœur',
+  pont:     'Obtenir la troisième réponse',
 };

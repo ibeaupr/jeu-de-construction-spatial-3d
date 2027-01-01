@@ -143,6 +143,21 @@ textarea { font: 13px/1.3 ui-monospace, Menlo, monospace; color: var(--text); ba
 .feats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; font-size: 14.5px; color: var(--dim); }
 .feats li { padding-left: 12px; border-left: 2px solid var(--line); } .feats li.ok { color: var(--text); border-left-color: var(--good); }
 
+/* ---------- Chapitres : mise en scène ---------- */
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; pointer-events: none; transition: height 1.2s ease; }
+body::before { top: 0; } body::after { bottom: 0; }
+body.cine::before, body.cine::after { height: 7vh; }
+.sheet.story { border-color: rgba(255, 93, 143, .45); box-shadow: 0 0 60px rgba(255, 93, 143, .12); }
+.sheet.story h2 { color: var(--sun); }
+.sheet.story p { animation: rise 1.1s ease both; }
+.sheet.story p:nth-of-type(2) { animation-delay: .9s; } .sheet.story p:nth-of-type(3) { animation-delay: 1.8s; } .sheet.story p:nth-of-type(4) { animation-delay: 2.7s; }
+.sheet.story p:nth-of-type(5) { animation-delay: 3.6s; } .sheet.story p:nth-of-type(n+6) { animation-delay: 4.5s; }
+.sheet.story .choices { animation: rise 1s ease both; animation-delay: 2.4s; }
+.sheet.story .art { animation: slowzoom 24s ease-out both; }
+.sheet.story { overflow-x: hidden; }
+@keyframes slowzoom { from { transform: scale(1.12); } to { transform: scale(1); } }
+.toast.whisper { font-style: italic; color: var(--dim); border-color: transparent; background: rgba(5, 8, 14, .55); max-width: 460px; text-align: center; transition: opacity 1.6s, transform 1.6s; animation: rise 2s ease both; }
+
 /* ---------- Fiches et écrans ---------- */
 #modal, #title { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center;
   padding: calc(var(--st) + 16px) calc(var(--sr) + 16px) calc(var(--sb) + 16px) calc(var(--sl) + 16px); }
@@ -200,4 +215,5 @@ textarea { font: 13px/1.3 ui-monospace, Menlo, monospace; color: var(--text); ba
 @media (max-height: 520px) and (min-width: 760px) { .card { min-height: 0; } #advice { display: none; } }
 @media (max-width: 480px) { #bar button { font-size: 14px; letter-spacing: -.01em; } #bar #speed, #bar #mute { flex-basis: 42px; } }
 @media (max-width: 380px) { .chip b { font-size: 16.5px; } .chip em { font-size: 10.5px; } #bar button { font-size: 14px; } }
+@media (prefers-reduced-motion: reduce) { .sheet.story p, .sheet.story .choices, .sheet.story .art, .toast.whisper { animation: none; } body::before, body::after { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .toast, #fade, .sun-bar i { transition: none; } }

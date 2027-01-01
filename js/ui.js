@@ -28,8 +28,8 @@ export function gain(type) {
   if (d.beds) return `${d.beds} couchettes`; if (d.food) return `vivres ${d.food}`; if (d.air) return `air ${d.air}`;
   if (d.fuelCap) return `${d.fuelCap} t`; if (d.thrust) return `${d.thrust} MN`; if (d.power > 0) return `+${d.power} MW`;
   if (d.solar) return `+${d.solar} MW`; if (d.radArea) return `${d.radArea} m²`; if (d.cryoBeds) return `${d.cryoBeds} dormeurs`;
-  if (d.sci) return '+1 science/j'; if (d.cargo) return `+${d.cargo} t de soute`;
-  return { shield: 'protection', antenna: 'écoute', sail: 'freinage', workshop: 'entretien' }[type] || '';
+  if (d.sci >= 1) return '+1 science/j'; if (d.cargo) return `+${d.cargo} t de soute`;
+  return { shield: 'protection', antenna: 'écoute', sail: 'freinage', workshop: 'entretien', hangar: 'navettes', laser: 'défense', obs: 'veille' }[type] || '';
 }
 const chip = (cls, label, val, sub, bad) => `<div class="chip ${cls}${bad ? ' bad' : ''}"><span>${label}</span><b>${val}</b><em>${sub}</em></div>`;
 
@@ -57,7 +57,7 @@ export function renderTop(s, st, r) {
       chip('c-pow', 'Énergie', `${sign(st.net)}`, 'MW', st.net < 0) +
       chip('c-crew', 'À bord', n0(s.crew), `sur ${n0(st.capacity)}`));
   }
-  set($('advice'), `<span>MIRA</span>${esc(S.advice(s))}`);
+  set($('advice'), `<span>${s.story && s.story.mira ? 'MOI' : 'MIRA'}</span>${esc(S.advice(s))}`);
 }
 
 const row = (label, val, state = '', hint = '') => `<div class="stat ${state}"><span>${label}</span><b>${val}</b>${hint ? `<em>${hint}</em>` : ''}</div>`;
@@ -154,14 +154,16 @@ export function modalOpen() { return !$('modal').hidden; }
 export function eventModal(card) {
   modal(`${art(card.img)}<span class="tag">${card.tag}</span><h2>${card.title}</h2>${card.text.split('\n\n').map(p => `<p>${esc(p)}</p>`).join('')}
     <div class="choices">${card.choices.map((c, i) => `<button data-act="choice" data-i="${i}" class="${i ? '' : 'primary'}">${c}</button>`).join('')}</div>`);
+  $('modal').firstElementChild.classList.toggle('story', !!card.story);
 }
 export function moduleModal(s, m) {
   const d = MODULES[m.type], trip = s.phase === 'trip';
   const state = m.dmg ? (trip ? 'En panne' : 'Endommagé') : m.prog < 1 ? `En construction, ${n0(m.prog * 100)} %` : trip ? `État ${n0(m.hp * 100)} %` : 'Opérationnel';
-  const c = S.serviceCost(s, m);
-  modal(`<span class="tag ${m.dmg ? 'crit' : ''}">${state}</span><h2>${d.name}</h2><p>${d.desc}</p>
+  const c = S.serviceCost(s, m), lvl = m.lvl || 1, up = S.canUpgrade(s, m), uc = up ? S.upgradeCost(m) : null;
+  modal(`<span class="tag ${m.dmg ? 'crit' : ''}">${state}</span><h2>${d.name}${lvl > 1 ? ` · niveau ${lvl}` : ''}</h2><p>${d.desc}</p>
     <p class="note">${d.mass} t${d.power < 0 ? ` · consomme ${-d.power} MW` : ''}${d.heat ? ` · ${d.heat} MW de chaleur` : ''}</p>
     <div class="choices">${S.canService(m) ? `<button class="primary" data-act="service" data-id="${m.id}" ${s.alloy < c ? 'disabled' : ''}>${m.dmg ? 'Réparer' : 'Entretenir'} (${c} alliage)</button>` : ''}
+    ${up ? `<button ${m.dmg ? '' : 'class="primary"'} data-act="upgrade" data-id="${m.id}" ${S.canAfford(s, uc) ? '' : 'disabled'}>Améliorer au niveau ${lvl + 1} : +50 % (${cost(uc)})</button>` : ''}
     <button data-act="demolish" data-id="${m.id}">Démonter (moitié remboursée)</button><button data-act="close">Fermer</button></div>`);
 }
 export function launchModal(s) {
@@ -210,9 +212,9 @@ export function saveModal(code, msg = '') {
     <div class="choices"><button data-act="save-load">Charger ce code</button><button data-act="close">Fermer</button></div>`);
 }
 
-export function toast(text, kind = '') {
+export function toast(text, kind = '', ms = 2600) {
   const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = text; $('toasts').appendChild(t);
-  setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3200);
+  setTimeout(() => t.classList.add('out'), ms); setTimeout(() => t.remove(), ms + 600);
 }
 
 export function ending(s, res, kind, gain) {
@@ -220,10 +222,14 @@ export function ending(s, res, kind, gain) {
   let tag, title, text, img;
   if (kind === 'frozen') { tag = 'Fin'; title = 'Le Grand Gel'; img = 'end_frozen'; text = 'Le vaisseau n’a jamais quitté son chantier. Le Voile a recouvert l’orbite, puis le silence.'; }
   else if (surv <= 0) { tag = 'Fin'; title = 'Vaisseau fantôme'; img = 'end_ghost'; text = 'Le vaisseau est arrivé. Plus personne à bord pour le savoir.'; }
+  else if (kind === 'choir') { tag = 'Fin'; title = 'Le Chœur'; img = 'end_choir'; text = `${n0(surv)} voix humaines ont rejoint la lumière. Le vaisseau s’est défait, module après module, sans un bruit. Quelque part dans le Voile, on chante désormais une chose nouvelle : trois notes, une pause, cinq notes, et puis une sixième, que personne n’avait encore trouvée.\n\nLa planète, en bas, est restée vide.`; }
+  else if (kind === 'bridge') { tag = 'La troisième réponse'; title = 'Ni le Chœur, ni le silence'; img = 'end_bridge'; text = `Aube a parlé aux Chanteurs dans leur langue, et pour la première fois depuis des millions d’années, quelqu’un leur a répondu : non, mais restez.\n\n${n0(surv)} humains vivent, vieillissent et meurent sous l’étoile rouge. Le vaisseau de cristal veille en orbite, comme une seconde lune. Et un message est parti vers la Terre, avec tout ce qu’il faut savoir pour que le Voile n’y revienne que si on l’invite.`; }
   else if (kind === 'alpha') { tag = 'Fin amère'; title = 'Le Voile était déjà là'; img = 'end_alpha'; text = `${n0(surv)} survivants se mettent en orbite autour d’une étoile rouge sombre, striée de filaments. Les noctiles sont arrivés avant eux.${s.flags.decoded ? ' Le message avait prévenu.' : ' Quelque chose, dans la lumière du Voile, essayait peut-être de prévenir.'}`; }
   else { tag = 'Nouvelle aube'; title = 'Vous n’êtes pas seuls'; img = 'end_barnard'; text = `${n0(surv)} humains s’éveillent sous une étoile rouge et vivante. En orbite les attend un autre vaisseau, venu de 61 du Cygne. Il émet trois notes, une pause, cinq notes. Cette fois, quelqu’un peut répondre.`; }
+  if (kind === 'barnard' && surv > 0 && s.story && s.story.mask === 'lie') text += ' Sur la planète, on élève une statue au Directeur, qui les a menés jusqu’ici. Vous ne dites rien.';
+  if (kind === 'barnard' && surv > 0 && s.story && s.story.mask === 'truth') text += ' La première maison construite en bas n’a pas de murs : c’est un émetteur, pour que vous puissiez encore leur parler.';
   const rank = kind === 'frozen' || surv <= 0 ? '' : surv >= 800 ? 'Arche légendaire' : surv >= 400 ? 'Grande traversée' : surv >= 150 ? 'Traversée réussie' : 'Poignée de rescapés';
-  return `${art(img)}<span class="tag">${tag}</span><h2>${title}</h2><p>${text}</p>${res && res.note ? `<p class="note">${res.note}</p>` : ''}
+  return `${art(img)}<span class="tag">${tag}</span><h2>${title}</h2>${text.split('\n\n').map(p => `<p>${p}</p>`).join('')}${res && res.note ? `<p class="note">${res.note}</p>` : ''}
     ${res ? `<div class="stats end">${row('Embarqués', n0(res.start))}${row('Arrivés', n0(surv))}${row('Voyage', n0(res.years) + ' ans')}${row('Nés en route', n0(res.born))}</div>` : ''}
     ${rank ? `<p class="rank">${rank}</p>` : ''}
     ${gain ? `<p class="note">Héritage : +${gain.gained} point${gain.gained > 1 ? 's' : ''}${gain.feats.length ? ' · défis accomplis : ' + gain.feats.map(f => FEATS[f]).join(', ') : ''}.</p>` : ''}

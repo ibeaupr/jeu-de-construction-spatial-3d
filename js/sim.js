@@ -1,6 +1,7 @@
 // Simulation : état du jeu, économie, physique du vaisseau, traversée, événements.
 // Aucun accès au DOM ni à three.js : tout l'état est du JSON simple.
-import { K, CORE, SPINE, MODULES, DESTS, TECHS, DIFFS } from './data.js';
+import { K, CORE, SPINE, MODULES, DESTS, TECHS, DIFFS, UPGRADABLE, MAX_LEVEL } from './data.js';
+import { dueBeat, beatCard, beatPick } from './story.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const has = (s, t) => !!s.tech[t];
@@ -15,7 +16,7 @@ export function newState(opts = {}) {
     drones: 6 + (perks.drones ? 3 : 0), assign: { mine: 3 + (perks.drones ? 3 : 0), ice: 2, harvest: 1 },
     segs: 1, nextId: 1, mods: [],
     flags: { signal: false, decoded: false, decode: 0, earth: true, stormUntil: 0, stormHarvest: false, final: false },
-    nextEvent: 18, queue: [], log: [], dest: 'alpha', trip: null,
+    nextEvent: 18, queue: [], log: [], dest: 'alpha', trip: null, story: { seen: {} },
   };
   addMod(s, 'solar', 'r0_0', 1); addMod(s, 'solar', 'r0_2', 1);
   logMsg(s, 'Chantier orbital ouvert. Le Soleil a déjà perdu 1 % de son éclat.', 'info');
@@ -27,6 +28,7 @@ export function migrate(s) {
   if (s.v === 1) { s.v = 2; s.endDay = 330; s.diff = 'normal'; s.perks = {}; s.sci = 0; s.tech = {}; s.trip = null; }
   if (s.v !== 2) return null;
   for (const m of s.mods) if (m.hp === undefined) m.hp = 1;
+  s.story ||= { seen: {} };
   return s.phase === 'yard' || s.phase === 'trip' ? s : null;
 }
 
@@ -70,11 +72,11 @@ export function shipStats(s) {
   const light = has(s, 'alliages') ? 0.85 : 1, eco = (has(s, 'ecologie') ? 1.4 : 1) * (s.trip?.foodBoost ? 1.1 : 1);
   const st = { mass: 0, gen: CORE.power, deepGen: CORE.power, load: 0, heat: CORE.heat, heatBurn: 0, radArea: CORE.radArea,
     beds: CORE.beds, cryoBeds: 0, food: CORE.food, air: CORE.air, fuelCap: 0, thrust: 0, engines: 0, sci: CORE.sci, cargoCap: K.CARGO_BASE,
-    shield: false, sail: false, antenna: false, workshop: false, building: 0, damaged: 0,
+    shield: false, sail: false, antenna: false, workshop: false, obs: false, laser: false, hangar: false, gardens: 0, building: 0, damaged: 0,
     gimbalMax: has(s, 'cardan') ? 10 : K.GIMBAL_MAX, ve: K.VE * (has(s, 'tuyeres') ? 1.2 : 1) };
   let mx = 0, my = 0, mz = 0, M = 0;
   const add = (m, p) => { M += m; mx += m * p[0]; my += m * p[1]; mz += m * p[2]; };
-  for (const m of s.mods) if (m.prog >= 1 && !m.dmg && MODULES[m.type].cargo) st.cargoCap += MODULES[m.type].cargo;
+  for (const m of s.mods) if (m.prog >= 1 && !m.dmg && MODULES[m.type].cargo) st.cargoCap += MODULES[m.type].cargo * levelMult(m);
   st.cargo = Math.min(s.alloy + s.ice, st.cargoCap);
   add(CORE.mass + s.crew * K.CREW_MASS + st.cargo, corePos(s.segs));
   add(s.segs * SPINE.mass * light, [0, 0, 0]);
@@ -83,21 +85,26 @@ export function shipStats(s) {
     const d = MODULES[m.type], so = socks[m.socket];
     if (!so) continue;
     if (m.prog < 1) { st.building++; continue; }
-    add(d.mass * light, center(so));
+    const k = levelMult(m);
+    add(d.mass * light * (1 + 0.25 * ((m.lvl || 1) - 1)), center(so));
     if (m.dmg) { st.damaged++; continue; }
-    if (d.power > 0) { const p = d.power * (has(s, 'fusion') ? 1.5 : 1); st.gen += p; st.deepGen += p; }
+    if (d.power > 0) { const p = d.power * k * (has(s, 'fusion') ? 1.5 : 1); st.gen += p; st.deepGen += p; }
     if (d.power < 0) st.load -= d.power;
-    if (d.solar) st.gen += d.solar * sun;
+    if (d.solar) st.gen += d.solar * k * sun;
     st.heat += d.heat || 0; st.heatBurn += d.heatBurn || 0;
-    st.radArea += (d.radArea || 0) * (has(s, 'gouttes') ? 1.5 : 1);
-    st.beds += d.beds || 0; st.cryoBeds += d.cryoBeds || 0;
-    st.food += (d.food || 0) * eco; st.air += (d.air || 0) * eco; st.fuelCap += d.fuelCap || 0; st.sci += d.sci || 0;
+    st.radArea += (d.radArea || 0) * k * (has(s, 'gouttes') ? 1.5 : 1);
+    st.beds += (d.beds || 0) * k; st.cryoBeds += (d.cryoBeds || 0) * k;
+    st.food += (d.food || 0) * k * eco; st.air += (d.air || 0) * k * eco; st.fuelCap += (d.fuelCap || 0) * k; st.sci += (d.sci || 0) * k;
     if (d.thrust) { st.thrust += d.thrust; st.engines++; eng.push(so.pos); }
     if (d.fuelCap) tanks.push(center(so));
     if (m.type === 'shield') st.shield = true;
     if (m.type === 'sail') st.sail = true;
     if (m.type === 'antenna') st.antenna = true;
     if (m.type === 'workshop') st.workshop = true;
+    if (m.type === 'obs') st.obs = true;
+    if (m.type === 'laser') st.laser = true;
+    if (m.type === 'hangar') st.hangar = true;
+    if (m.type === 'garden') st.gardens++;
   }
   st.food = Math.round(st.food); st.air = Math.round(st.air);
   st.dry = M;
@@ -127,6 +134,16 @@ export function shipStats(s) {
   st.supported = Math.floor(Math.min(st.beds, st.food, st.air));
   st.capacity = st.supported + st.cryoBeds;
   return st;
+}
+
+// Améliorations : niveau 1 à 3
+export function levelMult(m) { return 1 + 0.5 * ((m.lvl || 1) - 1); }
+export function canUpgrade(s, m) { return m.prog >= 1 && !m.dmg && UPGRADABLE.includes(m.type) && (m.lvl || 1) < MAX_LEVEL && canBuildNow(s); }
+export function upgradeCost(m) { const c = MODULES[m.type].cost, k = 0.6 * (m.lvl || 1); return { alloy: Math.round((c.alloy || 0) * k), ice: Math.round((c.ice || 0) * k) }; }
+export function upgrade(s, id) {
+  const m = s.mods.find(m => m.id === id);
+  if (!m || !canUpgrade(s, m) || !canAfford(s, upgradeCost(m))) return false;
+  pay(s, upgradeCost(m)); m.lvl = (m.lvl || 1) + 1; logMsg(s, `${MODULES[m.type].name} amélioré au niveau ${m.lvl}.`, 'good'); return true;
 }
 
 // ---------- Plan de vol ----------
@@ -199,7 +216,7 @@ export function rates(s) {
   const storm = s.day < s.flags.stormUntil;
   const hv = storm ? (s.flags.stormHarvest ? 2 : 0) : 1, y = has(s, 'drones2') ? 1.3 : 1;
   return {
-    earthAlloy: s.flags.earth ? 3 + 6 * e : 0, earthIce: s.flags.earth ? 1 + 2.5 * e : 0, earthCrew: s.flags.earth ? 3.2 : 0,
+    earthAlloy: s.flags.earth ? 3 + 6 * e : 0, earthIce: s.flags.earth ? 1 + 2.5 * e : 0, earthCrew: s.flags.earth ? (s.mods.some(m => m.type === 'hangar' && m.prog >= 1 && !m.dmg) ? 6.4 : 3.2) : 0,
     mine: s.assign.mine * 2.1 * y, ice: s.assign.ice * 2.8 * y,
     harvest: s.assign.harvest * 4 * (1 + 2.5 * (1 - s.L)) * hv * y,
     loss: (storm && s.flags.stormHarvest ? 0.05 : 0.005) / (has(s, 'blindage') ? 2.5 : 1),
@@ -240,6 +257,7 @@ function progressBuilds(s, days, speed) {
 
 function scripted(s, rnd) {
   const f = s.flags;
+  if (!s.queue.length) { const b = dueBeat(s); if (b) { s.queue.push({ id: 'story', beat: b }); return; } }
   if (!f.signal && s.L < 0.93) { f.signal = true; s.queue.push({ id: 'signal' }); }
   if (f.earth && s.L < 0.55) { f.earth = false; s.queue.push({ id: 'freeze' }); }
   if (!f.final && s.L <= 0.2501) { f.final = true; s.queue.push({ id: 'final' }); }
@@ -266,7 +284,7 @@ export function depart(s) {
   const k = s.alloy + s.ice > st.cargoCap ? st.cargoCap / (s.alloy + s.ice) : 1;      // ce qui ne tient pas en soute reste à quai
   s.alloy *= k; s.ice *= k;
   s.trip = { t: 0, years: v.years, v: v.v, dest: v.destId, sail: st.sail, pop: v.awake, sleepers: v.sleepers, start: v.awake + v.sleepers, startAwake: v.awake,
-    morale: 70, ration: 1, births: 1, auto: st.workshop, dead: 0, born: 0, nextEvent: 2 + 3 * Math.random(), seen: {}, dustAt: 0, foodBoost: false, school: false, departDay: Math.floor(s.day) + 1 };
+    wake: 0, morale: 70, ration: 1, births: 1, auto: st.workshop, dead: 0, born: 0, nextEvent: 2 + 3 * Math.random(), seen: {}, dustAt: 0, foodBoost: false, school: false, departDay: Math.floor(s.day) + 1 };
   s.phase = 'trip'; s.queue = []; s.fuel = 0;
   logMsg(s, `Départ pour ${v.dest.name}. ${Math.round(v.years)} ans de route.`, 'signal');
 }
@@ -303,13 +321,17 @@ export function tripTick(s, dt, rnd = Math.random) {
   // Dormeurs
   if (tr.sleepers > st.cryoBeds * pr) { const l = (tr.sleepers - st.cryoBeds * pr) * Math.min(1, 0.3 * dt); tr.sleepers -= l; tr.dead += l; }
   // Moral
-  const target = 62 + (tr.ration - 1) * 60 - (tr.pop > st.beds ? 15 : 0) - (tr.births === 0 ? 6 : 0) - st.damaged * 2 - (died > 0.02 * tr.pop * dt ? 20 : 0) - (s.ice <= 0 ? 10 : 0);
+  const target = 62 + Math.min(2, st.gardens) * 6 + (tr.ration - 1) * 60 - (tr.pop > st.beds ? 15 : 0) - (tr.births === 0 ? 6 : 0) - st.damaged * 2 - (died > 0.02 * tr.pop * dt ? 20 : 0) - (s.ice <= 0 ? 10 : 0);
   tr.morale = clamp(tr.morale + (target - tr.morale) * Math.min(1, 0.25 * dt), 0, 100);
   // Poussière interstellaire
-  if (rnd() < 0.22 * Math.pow(tr.v / 0.05, 2) * dt) dust(s, rnd);
+  if (rnd() < 0.22 * Math.pow(tr.v / 0.05, 2) * dt * (st.obs ? 0.5 : 1) * (st.laser ? 0.34 : 1) * (s.story.aube === 'trust' ? 0.5 : 1)) dust(s, rnd);
+  // Le Voile gagne du terrain une fois qu'on sait qu'il suit
+  if (tr.wake > 0 && tr.wake < 1) tr.wake = Math.min(1, tr.wake + dt / (tr.years * 0.3));
+  if (tr.wake >= 2) tr.wake = Math.min(3, tr.wake + dt * 0.25);
   // Événements
   tr.t += dt;
   if (tr.t >= tr.years) { s.queue.push({ id: 'arrive' }); return; }
+  { const b = dueBeat(s); if (b) { s.queue.push({ id: 'story', beat: b }); return; } }
   if (tr.morale < 25 && !tr.seen.mutiny && tr.t > 4) { tr.seen.mutiny = 1; s.queue.push({ id: 'mutiny' }); }
   else if (tr.t >= tr.nextEvent && tr.years - tr.t > 2) {
     tr.nextEvent = tr.t + 3.5 + rnd() * 4;
@@ -346,6 +368,7 @@ export function arrival(s) {
 // ---------- Cartes d'événements ----------
 // img : illustration ; chaque choix renvoie vers resolve().
 export function eventCard(s, ev) {
+  if (ev.id === 'story') return beatCard(s, ev.beat);
   const C = (img, tag, title, text, choices) => ({ img, tag, title, text, choices });
   switch (ev.id) {
     case 'signal': return C('signal', 'Anomalie', 'Le Voile chante', 'Les capteurs relèvent une modulation régulière dans la lumière que renvoient les noctiles. Trois notes, une pause, cinq notes. Aucun phénomène naturel ne compte ainsi.\n\nConstruisez une Antenne pour écouter.', ['Compris']);
@@ -374,6 +397,7 @@ export function resolve(s, ev, choice, rnd = Math.random) {
   const tr = s.trip, kill = f => { const d = tr.pop * f; tr.pop -= d; tr.dead += d; return Math.round(d); };
   const mor = d => { tr.morale = clamp(tr.morale + d, 0, 100); };
   const breakOne = () => { const c = s.mods.filter(m => m.prog >= 1 && !m.dmg); if (c.length) c[Math.floor(rnd() * c.length)].dmg = true; };
+  if (ev.id === 'story') { logMsg(s, beatPick(s, ev.beat, choice, rnd), 'signal'); return; }
   switch (ev.id) {
     case 'signal': logMsg(s, 'Une modulation artificielle détectée dans le Voile.', 'signal'); break;
     case 'decoded': logMsg(s, 'Signal décodé. Cap sur l’étoile de Barnard. Nouveaux plans disponibles.', 'signal'); break;
@@ -387,7 +411,7 @@ export function resolve(s, ev, choice, rnd = Math.random) {
       logMsg(s, choice === 1 ? 'Les moissonneurs plongent dans la tempête.' : 'Moissonneurs rappelés pour dix jours.', 'warn'); break;
     case 'meteor': logMsg(s, `Impact sur ${ev.name}. Réparation nécessaire.`, 'warn'); break;
     case 'rogue':
-      if (choice === 0) { tr.years += 3; s.ice += 250; s.alloy += 150; logMsg(s, 'Escale sur la planète errante : +250 glace, +150 alliage, trois ans perdus.', 'good'); }
+      if (choice === 0) { const h = shipStats(s).hangar ? 2 : 1; tr.years += 3; s.ice += 250 * h; s.alloy += 150 * h; logMsg(s, `Escale sur la planète errante : +${250 * h} glace, +${150 * h} alliage, trois ans perdus.`, 'good'); }
       else logMsg(s, 'La planète errante s’éloigne dans le noir.', 'info'); break;
     case 'mutiny':
       if (choice === 0) { tr.ration = 1.2; mor(22); logMsg(s, 'Rations généreuses accordées. Le calme revient.', 'info'); }

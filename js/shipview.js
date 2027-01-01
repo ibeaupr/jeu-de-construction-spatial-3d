@@ -149,6 +149,11 @@ BUILD.lab = g => { g.add(arm(3), mesh(new THREE.BoxGeometry(4, 4, 6.5), MAT.hull
 BUILD.workshop = g => { g.add(arm(3), mesh(new THREE.BoxGeometry(4.4, 3.6, 7), MAT.dark, 0, 4.8, 0), mesh(new THREE.BoxGeometry(0.5, 2.6, 0.5), MAT.truss, 1, 7.6, 2), mesh(new THREE.BoxGeometry(3, 0.4, 0.4), MAT.truss, 0, 8.8, 2)); };
 BUILD.hold = g => { g.add(arm(2.6)); for (const [y, z] of [[4, -1.7], [4, 1.7], [6.6, -1.7], [6.6, 1.7]]) g.add(mesh(new THREE.BoxGeometry(3.6, 2.4, 3.2), MAT.hull, 0, y, z)); };
 
+BUILD.obs = g => { g.add(arm(3), mesh(zCyl(1.5, 1.5, 7, 20), MAT.hull, 0, 5, 0), mesh(zCyl(1.7, 1.7, 1.4, 20), MAT.foil, 0, 5, -1)); };
+BUILD.garden = g => { g.add(arm(2.4), mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.9, 28), MAT.hull, 0, 2.9, 0), mesh(new THREE.SphereGeometry(3.4, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), MAT.glass, 0, 3.3, 0), mesh(new THREE.SphereGeometry(2.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.plants, 0, 3.3, 0)); };
+BUILD.hangar = g => { g.add(arm(3), mesh(new THREE.BoxGeometry(5, 3.6, 8), MAT.hull, 0, 5, 0), mesh(new THREE.BoxGeometry(3.6, 2.4, 0.3), MAT.dark, 0, 5, 4.05)); };
+BUILD.laser = g => { g.add(arm(2.2), mesh(new THREE.CylinderGeometry(2, 2.3, 1.2, 20), MAT.dark, 0, 3, 0), mesh(zCyl(0.4, 0.5, 5, 12), MAT.truss, 0.7, 4.4, 1.5), mesh(zCyl(0.4, 0.5, 5, 12), MAT.truss, -0.7, 4.4, 1.5)); };
+
 // Modèles détaillés (GLB) : orientation, taille et position de chacun dans le repère du module
 const H = Math.PI / 2;
 const MODELS = {
@@ -161,6 +166,10 @@ const MODELS = {
   workshop: { rot: [0, H, 0], size: 8, pos: [0, 5.2, 0], arm: 3 },
   hold:     { rot: [0, 0, 0], size: 6.4, pos: [0, 5.6, 0], arm: 2.6 },
   antenna:  { rot: [0, 0, 0], size: 8, pos: [0, 5.2, 0], arm: 1.5 },
+  obs:      { rot: [0, H, 0], size: 8.4, pos: [0, 5.6, 0], arm: 2.6 },
+  garden:   { rot: [0, 0, 0], size: 8, pos: [0, 4.4, 0], arm: 2.4 },
+  hangar:   { rot: [0, H, 0], size: 8.6, pos: [0, 5, 0], arm: 3 },
+  laser:    { rot: [0, 0, 0], size: 6.6, pos: [0, 4.6, 0], arm: 2.2 },
   engine:   { rot: [H, 0, 0], size: 8.4, pos: [0, 0, -4.2] },
   core:     { rot: [0, H, 0], size: 9.4, pos: [0, 0, 0.5] },
 };
@@ -177,7 +186,7 @@ function buildModule(type, g, u) {
   const cfg = MODELS[type];
   if (!LIB[type]) return BUILD[type](g, u);
   if (cfg.arm) g.add(arm(cfg.arm));
-  g.add(LIB[type].clone());
+  u.model = LIB[type].clone(); g.add(u.model);
   if (type === 'engine') addPlume(g, u, -8.4);
   if (type === 'tank') {
     u.fuelGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0xff3a78, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
@@ -253,6 +262,7 @@ export class ShipView {
         if (v.u.plume) { v.u.plume.material = v.u.plume.userData.mat; v.u.plume.castShadow = false; }
       }
       v.weld.visible = !built; v.prog = m.prog; v.alert.visible = m.dmg;
+      v.g.scale.setScalar(1 + 0.1 * ((m.lvl || 1) - 1));
       if (v.u.fuelGlow) v.u.fuelGlow.material.opacity = built && stats.fuelCap ? 0.55 * stats.fuel / stats.fuelCap : 0;
       if (v.u.fuelMat) v.u.fuelMat.emissiveIntensity = built && stats.fuelCap ? 0.1 + 1.8 * stats.fuel / stats.fuelCap : 0;
       if (v.u.radMat) v.u.radMat.emissiveIntensity = built ? THREE.MathUtils.clamp((stats.temp - 400) / 350, 0, 1.4) * 0.7 : 0;
@@ -328,6 +338,8 @@ export class ShipView {
       }
       if (v.alert.visible) v.alert.material.opacity = 0.45 + 0.4 * Math.sin(this.t * 7);
       if (v.u.plumeU) v.u.plumeU.uTime.value = this.t;
+      // Pièces mobiles : antennes, télescopes et tourelles balaient lentement le ciel
+      if (v.u.model && v.built && (v.type === 'antenna' || v.type === 'laser' || v.type === 'obs')) v.u.model.rotation.y = Math.sin(this.t * (v.type === 'laser' ? 0.5 : 0.18) + v.g.id) * (v.type === 'obs' ? 0.5 : 1.1);
     }
     const pulse = 0.35 + 0.25 * Math.sin(this.t * 5);
     for (const m of this.markers) { m.material.opacity = pulse; m.scale.setScalar(1 + 0.12 * Math.sin(this.t * 5)); }

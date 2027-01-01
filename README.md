@@ -6,9 +6,10 @@ Une poussière vivante, le Voile, dévore le Soleil. Vous dirigez le dernier cha
 
 ## Le jeu
 
-- **Acte I, le chantier** : 480 jours pour construire. Quinze types de modules, drones à répartir, dix recherches, événements illustrés.
-- **Acte II, la traversée** : des décennies de route à gérer. Usure et pannes, pièces en soute, rations, naissances, moral, une douzaine d'événements à choix.
-- **Héritage** : chaque traversée rapporte des points à dépenser en avantages permanents. Trois difficultés, dix défis, quatre fins.
+- **Acte I, le chantier** : 480 jours pour construire. Dix-neuf types de modules, améliorables jusqu'au niveau 3, drones à répartir, dix recherches.
+- **Acte II, la traversée** : des décennies de route à gérer. Usure et pannes, pièces en soute, rations, naissances, moral.
+- **L'intrigue** : treize chapitres illustrés, du prologue à l'orbite d'arrivée. Une note de votre main, un caisson sans manifeste, une voix qui n'est pas celle qu'on croit, et quelque chose dans le sillage. Les choix ouvrent ou ferment six fins.
+- **Héritage** : chaque traversée rapporte des points à dépenser en avantages permanents. Trois difficultés, treize défis.
 - **Sauvegarde** : automatique sur l'appareil, plus un code à copier pour transférer la partie.
 
 ## Jouer
@@ -27,10 +28,12 @@ Une connexion est nécessaire : three.js et les polices sont chargées depuis de
 | `index.html`, `css/style.css` | Page, structure de l'interface, styles |
 | `js/data.js` | Modules, recherches, destinations, héritage, constantes physiques |
 | `js/sim.js` | Simulation : économie, physique du vaisseau, traversée, événements (sans DOM ni 3D) |
+| `js/story.js` | Intrigue : chapitres, choix, dernier choix, pensées de bord |
 | `js/meta.js` | Héritage : points, avantages, défis |
 | `js/space.js` | Décor : ciel, Soleil, Terre, Voile, drones |
 | `js/shipview.js` | Vaisseau en 3D, chargement des modèles, points d'ancrage |
 | `js/fx.js` | Effets : reflets d'objectif, étincelles, ondes de choc, traînées, passe finale |
+| `js/ambient.js` | Fonds vivants : nébuleuses, comète, étoiles filantes, le Voile dans le sillage |
 | `js/ui.js` | Bandeau, panneaux, fiches, écrans de fin |
 | `js/audio.js` | Son procédural |
 | `js/main.js` | Rendu, caméra tactile, actions, lancement, traversée, arrivée |

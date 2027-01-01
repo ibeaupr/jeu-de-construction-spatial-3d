@@ -209,7 +209,7 @@ export class Space {
     const sh = this.sunLight.shadow; sh.mapSize.set(2048, 2048); sh.bias = -0.0006; sh.normalBias = 0.05;
     Object.assign(sh.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 20, far: 260 });
     scene.add(this.sunLight, this.sunLight.target);
-    this.fill = new THREE.HemisphereLight(0x4a628c, 0x141a28, 1.0);
+    this.fill = new THREE.HemisphereLight(0x4a628c, 0x141a28, 0.75);
     scene.add(this.fill);
     this.earthLight = new THREE.DirectionalLight(0x4f7fd0, 0.5);
     this.earthLight.position.copy(EARTH_POS).normalize().multiplyScalar(100);
@@ -224,7 +224,7 @@ export class Space {
     this.sunU.uTint.value.setRGB(1, 0.86 - 0.42 * dim, 0.62 - 0.5 * dim);
     this.earthU.uSunCol.value.setRGB(1, 0.95 - 0.3 * dim, 0.88 - 0.45 * dim);
     this.sunLight.color.setRGB(1, 0.945 - 0.35 * dim, 0.86 - 0.5 * dim);
-    this.sunLight.intensity = 0.5 + 2.3 * L;
+    this.sunLight.intensity = 0.4 + 1.7 * L;
     this.earthLight.intensity = 0.15 + 0.4 * L; this.scene.environmentIntensity = 0.5 + 1.1 * L;
     const g = 700 + 1500 * L; this.glow.scale.set(g, g, 1);
     this.glow.material.color.setRGB(1, 0.78 - 0.4 * dim, 0.54 - 0.4 * dim);
@@ -270,7 +270,7 @@ export class Space {
     this.earth.position.copy(EARTH_POS).multiplyScalar(1 + k * 8);
     const s = Math.max(0.02, 1 - k * 1.15); this.sun.scale.setScalar(s);
     const g = (700 + 1500 * this.sunU.uL.value) * Math.max(0.05, 1 - k); this.glow.scale.set(g, g, 1);
-    this.sunLight.intensity = (0.5 + 2.3 * this.sunU.uL.value) * Math.max(0.06, 1 - k);
+    this.sunLight.intensity = (0.4 + 1.7 * this.sunU.uL.value) * Math.max(0.06, 1 - k);
     this.earthLight.intensity = 0.3 * (1 - k); this.motes.material.opacity = 0;
     this.drones.forEach(d => d.visible = false);
     this.sun.position.copy(SUN_DIR).multiplyScalar(3000).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 1.2).setZ(this.sun.position.z - k * 1500);
@@ -284,7 +284,7 @@ export class Space {
     this.sunU.uTint.value.setRGB(1, red ? 0.24 : 0.5, red ? 0.09 : 0.2); this.sunU.uGain.value = red ? 0.62 : 1;
     this.glow.material.color.setRGB(1, red ? 0.3 : 0.25, red ? 0.14 : 0.2);
     const g = red ? 2600 : 1000; this.glow.scale.set(g, g, 1); this.glow.material.opacity = 0.3;
-    this.sunLight.color.setRGB(1, red ? 0.5 : 0.45, red ? 0.32 : 0.35); this.sunLight.intensity = red ? 3 : 1;
+    this.sunLight.color.setRGB(1, red ? 0.5 : 0.45, red ? 0.32 : 0.35); this.sunLight.intensity = red ? 2.1 : 0.9;
     this.earth.visible = true; this.earth.position.copy(EARTH_POS);
     this.earthU.uAlien.value = 1; this.earthU.uIce.value = red ? 0.12 : 0.85; this.earthU.uL.value = red ? 1 : 0.3;
     this.earthU.uSunCol.value.setRGB(1, red ? 0.62 : 0.5, red ? 0.45 : 0.4);

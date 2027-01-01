@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FX, FinalShader } from './fx.js';
+import { Ambient } from './ambient.js';
+import { finalChoice, whisper } from './story.js';
 import { K, MODULES } from './data.js';
 import { loadMeta, saveMeta, buyPerk, award } from './meta.js';
 import * as S from './sim.js';
@@ -39,10 +41,11 @@ ship.root.rotation.y = -0.5;
 const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.7, 1.25);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.7, 1.45);
 composer.addPass(bloom); composer.addPass(new OutputPass());
 const finalPass = new ShaderPass(FinalShader); composer.addPass(finalPass);
 const fx = new FX(scene, camera, ship, space);
+const ambient = new Ambient(scene, ship, space, fx);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h, false);
@@ -124,6 +127,7 @@ function start(state) {
   $('panel').classList.remove('closed');
   ship.root.rotation.set(0, -0.5, 0); ship.root.position.set(0, 0, 0); ship.setThrust(0); ship.showSockets([]);
   if (game.singers) { scene.remove(game.singers); game.singers = null; }
+  ambient.restore(); endCine(); game.final = null; game.whisperAt = game.t + 40;
   resetSpace();
   if (trip) { space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); cam.auto = true; }
   cam.look.set(0, 0, 0); cam.shake = 0;
@@ -136,7 +140,7 @@ function resetSpace() {
 // Écran-titre : un vaisseau déjà avancé en décor, pour donner envie
 function showTitle() {
   game.phase = 'title'; game.state = null;
-  $('hud').hidden = true; $('title').hidden = false; UI.closeModal(); $('modal').classList.remove('clear');
+  $('hud').hidden = true; $('title').hidden = false; UI.closeModal(); $('modal').classList.remove('clear'); ambient.restore(); endCine(); game.final = null;
   if (game.singers) { scene.remove(game.singers); game.singers = null; }
   const demo = S.newState(); demo.segs = 3; demo.day = 120; demo.L = S.lum(demo, 120); demo.fuel = 700;
   [['tank', 'r0_1'], ['tank', 'r0_3'], ['hab', 'r1_0'], ['hab', 'r1_2'], ['farm', 'r1_1'], ['reactor', 'r1_3'], ['rad', 'r2_0'], ['rad', 'r2_2'], ['recyc', 'r2_1'], ['antenna', 'r2_3'], ['engine', 't0'], ['engine', 't1'], ['engine', 't2'], ['shield', 'nose']]
@@ -162,6 +166,16 @@ function importCode(code) {
     if (g) store.save(g);
     return { game: !!g };
   } catch (e) { return null; }
+}
+
+// Mise en scène des chapitres : bandes noires, caméra qui s'approche lentement
+function beginCine() { if (game.cine) return; game.cine = { tr: cam.tr, auto: cam.auto }; document.body.classList.add('cine'); cam.tr *= 0.72; cam.auto = true; }
+function endCine() { if (!game.cine) return; cam.tr = game.cine.tr; cam.auto = game.cine.auto; game.cine = null; document.body.classList.remove('cine'); }
+// Les Chanteurs escortent le vaisseau une fois le contact établi
+function escort() {
+  const tr = game.state && game.state.trip;
+  if (game.phase !== 'trip' || !tr || game.singers || !(tr.seen.contact || (game.state.story && game.state.story.seen.t_singers))) return;
+  game.singers = singerShip(); game.singers.rotation.y = -0.5; game.singers.userData.fixed = new THREE.Vector3(-95, 42, -70); game.singers.position.set(-400, 160, -500); scene.add(game.singers);
 }
 
 // ---------- Toucher la scène ----------
@@ -225,10 +239,18 @@ document.addEventListener('click', e => {
     case 'giveup': finish('frozen', null); break;
     case 'go': UI.closeModal(); beginLaunch(); break;
     case 'close': UI.closeModal(); break;
+    case 'upgrade': if (S.upgrade(s, +d.id)) { sfx.done(); UI.toast('Module amélioré.', 'good'); const v = ship.mods.get(+d.id); if (v) { const p = new THREE.Vector3(0, 5, 0); v.g.localToWorld(p); fx.built(p); } } else sfx.deny(); UI.closeModal(); refresh(); break;
     case 'service': if (S.service(s, +d.id)) { sfx.done(); UI.toast('Module remis en état.', 'good'); } else sfx.deny(); if (UI.modalOpen()) UI.closeModal(); refresh(); break;
     case 'demolish': S.demolish(s, +d.id); UI.closeModal(); refresh(); break;
     case 'choice': {
-      const ev = game.event; game.event = null; UI.closeModal();
+      if (game.final) {      // le dernier choix, en orbite
+        const { fc, res } = game.final, kind = fc.kinds[+d.i]; game.final = null; UI.closeModal(); endCine();
+        if (kind === 'choir') { ambient.dissolve(); sfx.song(); cam.tr *= 1.25; setTimeout(() => finish('choir', res), 9000); }
+        else if (kind === 'bridge') { sfx.song(); setTimeout(() => finish('bridge', res), 2500); }
+        else finish('barnard', res);
+        break;
+      }
+      const ev = game.event; game.event = null; UI.closeModal(); endCine();
       if (ev) { S.resolve(s, ev, +d.i); if (ev.id === 'dustcloud' && +d.i === 0) { for (let i = 0; i < 4; i++) setTimeout(() => fx.impact(), i * 260); cam.shake = 0.8; } if (ev.id === 'final') { game.tab = 'ship'; $('panel').classList.remove('closed'); } }
       refresh(); break;
     }
@@ -252,7 +274,8 @@ function pumpEvents() {
     game.event = ev; if (game.placing) setPlacing(null);
     if (UI.modalOpen()) UI.closeModal();
     UI.eventModal(card);
-    if (ev.id === 'signal' || ev.id === 'decoded' || ev.id === 'contact') sfx.song(); else sfx.alert();
+    if (card.story) { beginCine(); sfx.mystery(); }
+    else if (ev.id === 'signal' || ev.id === 'decoded' || ev.id === 'contact') sfx.song(); else sfx.alert();
   }
 }
 
@@ -303,17 +326,20 @@ function beginArrival() {
   $('fade').classList.add('on'); store.clear();
   setTimeout(() => {
     space.setArrival(kind); ship.setThrust(0); setRumble(0);
+    if (game.singers) { scene.remove(game.singers); game.singers = null; }
     if (kind === 'barnard' && res.survivors > 0) { game.singers = singerShip(); game.singers.rotation.y = -0.5; game.singers.visible = false; scene.add(game.singers); sfx.song(); }
     cam.look.set(0, 0, 0); cam.tr = ship.radius * 3.4; cam.auto = false; cam.theta = Math.atan2(-SUN_DIR.x, -SUN_DIR.z) + 0.4; cam.phi = Math.acos(-SUN_DIR.y) - 0.12;
     $('fade').classList.remove('on');
   }, 1500);
-  setTimeout(() => finish(kind, res), 7000);
+  const fc = res.survivors > 0 && kind === 'barnard' ? finalChoice(s) : null;
+  if (fc) setTimeout(() => { game.final = { fc, res }; UI.eventModal(fc); beginCine(); sfx.mystery(); }, 6500);
+  else setTimeout(() => finish(kind, res), 7000);
 }
 function finish(kind, res) {
   const s = game.state;
   game.phase = 'end'; $('hud').hidden = true; store.clear();
   if (kind === 'frozen') { space.setYard(0.2, { mine: 0, ice: 0, harvest: 0 }, false, true); }
-  const gain = award(meta, s, res);
+  const gain = award(meta, s, res, kind);
   $('modal').classList.add('clear'); UI.modal(UI.ending(s, res, kind, gain)); sfx.done();
 }
 
@@ -336,6 +362,9 @@ function frame(now) {
       }
     }
     pumpEvents();
+    escort();
+    // Pensées de bord : la solitude se dit à voix basse
+    if (game.phase === 'trip' && game.speed && !UI.modalOpen() && game.t > (game.whisperAt || 0)) { game.whisperAt = game.t + 50 + Math.random() * 50; UI.toast(whisper(s), 'whisper', 7000); sfx.whisper(); }
     game.uiClock += dt; if (game.uiClock > 0.25) { game.uiClock = 0; refresh(); }
     game.saveClock += dt; if (game.saveClock > 6 && playing()) { game.saveClock = 0; store.save(s); }
   } else if (game.seq && game.phase === 'launch') updateSequence(dt);
@@ -345,15 +374,17 @@ function frame(now) {
   updateCamera(dt);
   if (cam.shake && game.phase !== 'launch') cam.shake = Math.max(0, cam.shake - dt * 1.2);
   fx.update(dt, { L: space.sunU.uL.value, thrust: ship.thrust || 0, trip: game.phase === 'trip', speed: game.speed });
+  ambient.update(dt, { trip: game.phase === 'trip', yard: game.phase === 'yard' || game.phase === 'title', speed: game.speed, wake: game.state && game.state.trip ? game.state.trip.wake : 0 });
   finalPass.uniforms.uTime.value = game.t % 100;
   if (game.singers) {
     const g = game.singers, e = camera.matrixWorld.elements;
     const right = new THREE.Vector3(e[0], e[1], e[2]), upv = new THREE.Vector3(e[4], e[5], e[6]), fwd = new THREE.Vector3(-e[8], -e[9], -e[10]);
-    if (!g.visible) {      // premier passage : ils arrivent du fond de l'image
+    if (g.userData.fixed) { g.position.lerp(g.userData.fixed, dt * 0.08); g.position.y += Math.sin(game.t * 0.4) * 0.02; }
+    else if (!g.visible) {      // premier passage : ils arrivent du fond de l'image
       g.userData.tp = right.clone().multiplyScalar(-ship.radius * 1.7).addScaledVector(upv, ship.radius * 0.5);
       g.position.copy(g.userData.tp).addScaledVector(right, -160).addScaledVector(fwd, 260); g.visible = true;
     }
-    g.position.lerp(g.userData.tp, dt * 0.3);
+    if (!g.userData.fixed) g.position.lerp(g.userData.tp, dt * 0.3);
     g.children.forEach(c => { if (c.userData.spin) c.rotation.z += dt * c.userData.spin; });
   }
   composer.render(dt);

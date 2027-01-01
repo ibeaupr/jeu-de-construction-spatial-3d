@@ -36,6 +36,8 @@ export const sfx = {
   done: () => { tone(523, 0.2, 'sine', 0.14); tone(659, 0.2, 'sine', 0.14, 0.12); tone(784, 0.35, 'sine', 0.14, 0.24); },
   deny: () => tone(140, 0.18, 'square', 0.08),
   alert: () => { tone(440, 0.25, 'sawtooth', 0.09); tone(349, 0.4, 'sawtooth', 0.09, 0.25); },
+  mystery: () => { [110, 130.8, 164.8].forEach((f, i) => tone(f, 3.2, 'sine', 0.12, i * 0.5)); tone(55, 4, 'triangle', 0.1); },
+  whisper: () => tone(1320, 0.5, 'sine', 0.03),
   // Le chant du Voile : trois notes, une pause, cinq notes
   song: () => { [392, 466, 587].forEach((f, i) => tone(f, 0.5, 'sine', 0.13, i * 0.28)); [587, 523, 466, 392, 784].forEach((f, i) => tone(f, 0.5, 'sine', 0.13, 1.4 + i * 0.26)); },
 };
