@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FX, FinalShader } from './fx.js';
 import { Ambient } from './ambient.js';
+import { Props } from './props.js';
 import { finalChoice, whisper } from './story.js';
 import { K, MODULES } from './data.js';
 import { loadMeta, saveMeta, buyPerk, award } from './meta.js';
@@ -46,6 +47,7 @@ composer.addPass(bloom); composer.addPass(new OutputPass());
 const finalPass = new ShaderPass(FinalShader); composer.addPass(finalPass);
 const fx = new FX(scene, camera, ship, space);
 const ambient = new Ambient(scene, ship, space, fx);
+const props = new Props(scene, ship, space);
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(pixelRatio); renderer.setSize(w, h, false);
@@ -129,12 +131,12 @@ function start(state) {
   if (game.singers) { scene.remove(game.singers); game.singers = null; }
   ambient.restore(); endCine(); game.final = null; game.whisperAt = game.t + 40;
   resetSpace();
-  if (trip) { space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); cam.auto = true; }
+  if (trip) { space.setYard(0.3, { mine: 0, ice: 0, harvest: 0 }, false, false); space.setCruise(1); space.setSky('trip'); cam.auto = true; }
   cam.look.set(0, 0, 0); cam.shake = 0;
   refresh(); cam.tr = ship.radius * 2.6;
 }
 function resetSpace() {
-  space.setCruise(0); space.earth.visible = space.moon.visible = space.veil.visible = true;
+  space.setSky('yard'); space.setCruise(0); space.earth.visible = space.moon.visible = space.veil.visible = true;
   space.sun.scale.setScalar(1); space.earthU.uAlien.value = 0; space.earthLight.color.setHex(0x4f7fd0);
 }
 // Écran-titre : un vaisseau déjà avancé en décor, pour donner envie
@@ -325,7 +327,7 @@ function beginArrival() {
   game.phase = 'arrival'; $('hud').hidden = true; UI.closeModal(); setPlacing(null); $('hud').hidden = true;
   $('fade').classList.add('on'); store.clear();
   setTimeout(() => {
-    space.setArrival(kind); ship.setThrust(0); setRumble(0);
+    space.setArrival(kind); space.setSky('end'); ship.setThrust(0); setRumble(0);
     if (game.singers) { scene.remove(game.singers); game.singers = null; }
     if (kind === 'barnard' && res.survivors > 0) { game.singers = singerShip(); game.singers.rotation.y = -0.5; game.singers.visible = false; scene.add(game.singers); sfx.song(); }
     cam.look.set(0, 0, 0); cam.tr = ship.radius * 3.4; cam.auto = false; cam.theta = Math.atan2(-SUN_DIR.x, -SUN_DIR.z) + 0.4; cam.phi = Math.acos(-SUN_DIR.y) - 0.12;
@@ -375,6 +377,7 @@ function frame(now) {
   if (cam.shake && game.phase !== 'launch') cam.shake = Math.max(0, cam.shake - dt * 1.2);
   fx.update(dt, { L: space.sunU.uL.value, thrust: ship.thrust || 0, trip: game.phase === 'trip', speed: game.speed });
   ambient.update(dt, { trip: game.phase === 'trip', yard: game.phase === 'yard' || game.phase === 'title', speed: game.speed, wake: game.state && game.state.trip ? game.state.trip.wake : 0 });
+  props.update(dt, { yard: game.phase === 'yard' || game.phase === 'title', trip: game.phase === 'trip', speed: game.speed, leaving: game.phase === 'launch' && game.seq ? THREE.MathUtils.smoothstep(game.seq.t, 2.5, 12) + 0.001 : 0 });
   finalPass.uniforms.uTime.value = game.t % 100;
   if (game.singers) {
     const g = game.singers, e = camera.matrixWorld.elements;
@@ -409,7 +412,7 @@ function boot(data) {
   if (saved) start(saved);
   requestAnimationFrame(frame);
   // Les modèles 3D détaillés arrivent après le premier affichage ; le vaisseau est alors reconstruit avec eux
-  ship.loadModels().then(() => { if (game.state && playing()) refresh(); else if (game.phase === 'title') showTitle(); });
+  ship.loadModels().then(() => { props.build(); if (game.state && playing()) refresh(); else if (game.phase === 'title') showTitle(); });
 }
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => (game.state && playing() ? game.state : {}));

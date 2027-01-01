@@ -191,16 +191,9 @@ export class Space {
       sp.visible = false; scene.add(sp); this.drones.push(sp);
     }
 
-    // --- Reflets : carte d'environnement minimale (lueur du Soleil, clair de Terre)
-    const ec = document.createElement('canvas'); ec.width = 256; ec.height = 128;
-    const eg = ec.getContext('2d'); eg.fillStyle = '#0b111c'; eg.fillRect(0, 0, 256, 128);
-    const spot = (d, r, c0, c1) => { const x = (Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5) * 256, y = (0.5 - Math.asin(d.y) / Math.PI) * 128;
-      for (const ox of [-256, 0, 256]) { const g = eg.createRadialGradient(x + ox, y, 0, x + ox, y, r); g.addColorStop(0, c0); g.addColorStop(1, c1); eg.fillStyle = g; eg.fillRect(0, 0, 256, 128); } };
-    spot(EARTH_POS.clone().normalize(), 70, 'rgba(70,120,200,.75)', 'rgba(70,120,200,0)');
-    spot(SUN_DIR, 46, 'rgba(255,236,205,1)', 'rgba(255,170,90,0)'); spot(SUN_DIR, 12, 'rgba(255,255,255,1)', 'rgba(255,255,255,.6)');
-    const et = new THREE.CanvasTexture(ec); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace;
-    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(et).texture; pm.dispose(); et.dispose();
-    scene.environmentIntensity = 1.6;
+    // --- Reflets et ciels détaillés
+    this.renderer = renderer; this.skies = {}; this.skyKind = 'yard';
+    this.makeEnv(null); this.loadSkies();
 
     // --- Lumières
     this.sunLight = new THREE.DirectionalLight(0xfff1dc, 3.2);
@@ -216,6 +209,32 @@ export class Space {
     scene.add(this.earthLight);
   }
 
+  // Carte d'environnement pour les reflets : le ciel du moment, la lueur du Soleil, le clair de Terre
+  makeEnv(img) {
+    const ec = document.createElement('canvas'); ec.width = 512; ec.height = 256;
+    const eg = ec.getContext('2d'); eg.fillStyle = '#0b111c'; eg.fillRect(0, 0, 512, 256);
+    if (img) { eg.globalAlpha = 0.7; eg.drawImage(img, 0, 0, 512, 256); eg.globalAlpha = 0.18; eg.fillStyle = '#31425e'; eg.fillRect(0, 0, 512, 256); eg.globalAlpha = 1; }
+    const spot = (d, r, c0, c1) => { const x = (Math.atan2(d.z, d.x) / (2 * Math.PI) + 0.5) * 512, y = (0.5 - Math.asin(d.y) / Math.PI) * 256;
+      for (const ox of [-512, 0, 512]) { const g = eg.createRadialGradient(x + ox, y, 0, x + ox, y, r); g.addColorStop(0, c0); g.addColorStop(1, c1); eg.fillStyle = g; eg.fillRect(0, 0, 512, 256); } };
+    spot(EARTH_POS.clone().normalize(), 140, 'rgba(70,120,200,.75)', 'rgba(70,120,200,0)');
+    spot(SUN_DIR, 92, 'rgba(255,236,205,1)', 'rgba(255,170,90,0)'); spot(SUN_DIR, 24, 'rgba(255,255,255,1)', 'rgba(255,255,255,.6)');
+    const et = new THREE.CanvasTexture(ec); et.mapping = THREE.EquirectangularReflectionMapping; et.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(this.renderer), old = this.scene.environment;
+    this.scene.environment = pm.fromEquirectangular(et).texture; pm.dispose(); et.dispose(); if (old) old.dispose();
+    if (this.scene.environmentIntensity === undefined || !old) this.scene.environmentIntensity = 1.6;
+  }
+  // Ciels peints (chantier, traversée, arrivée), chargés après le premier affichage
+  loadSkies() {
+    const L = new THREE.TextureLoader();
+    for (const k of ['yard', 'trip', 'end']) L.load(`env/sky_${k}.jpg`, t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; this.skies[k] = t; if (k === this.skyKind) this.applySky(); }, undefined, () => {});
+  }
+  setSky(kind) { if (kind !== this.skyKind) { this.skyKind = kind; this.applySky(); } }
+  applySky() {
+    const t = this.skies[this.skyKind]; if (!t) return;
+    this.sky.material.map = t; this.sky.material.color.setScalar(this.skyKind === 'yard' ? 0.7 : 0.8); this.sky.material.needsUpdate = true;
+    this.makeEnv(t.image);
+  }
+
   // L : luminosité solaire 0..1 ; assign : drones par tâche
   setYard(L, assign, earthOpen, storm) {
     const dim = 1 - L;
@@ -225,7 +244,7 @@ export class Space {
     this.earthU.uSunCol.value.setRGB(1, 0.95 - 0.3 * dim, 0.88 - 0.45 * dim);
     this.sunLight.color.setRGB(1, 0.945 - 0.35 * dim, 0.86 - 0.5 * dim);
     this.sunLight.intensity = 0.4 + 1.7 * L;
-    this.earthLight.intensity = 0.15 + 0.4 * L; this.scene.environmentIntensity = 0.5 + 1.1 * L;
+    this.earthLight.intensity = 0.15 + 0.4 * L; this.scene.environmentIntensity = 0.3 + 0.55 * L;
     const g = 700 + 1500 * L; this.glow.scale.set(g, g, 1);
     this.glow.material.color.setRGB(1, 0.78 - 0.4 * dim, 0.54 - 0.4 * dim);
     this.glow.material.opacity = 0.1 + 0.26 * L;

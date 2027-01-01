@@ -170,6 +170,16 @@ const MODELS = {
   garden:   { rot: [0, 0, 0], size: 8, pos: [0, 4.4, 0], arm: 2.4 },
   hangar:   { rot: [0, H, 0], size: 8.6, pos: [0, 5, 0], arm: 3 },
   laser:    { rot: [0, 0, 0], size: 6.6, pos: [0, 4.6, 0], arm: 2.2 },
+  farm:     { rot: [0, 0, 0], size: 9.2, pos: [0, 5.5, 0], arm: 3.2 },
+  shield:   { rot: [0, 0, 0], size: 17.5, pos: [0, 0, 3.4] },
+  truss:    { rot: [0, H, 0], size: 10.2, pos: [0, 0, 0] },
+  // Décor
+  dock:     { rot: [0, H, 0], size: 64, pos: [0, 0, 0] },
+  station:  { rot: [0, 0, 0], size: 170, pos: [0, 0, 0] },
+  asteroid: { rot: [0, 0, 0], size: 1, pos: [0, 0, 0] },
+  shuttle:  { rot: [0, H, 0], size: 6.5, pos: [0, 0, 0] },
+  drone:    { rot: [0, H, 0], size: 3.8, pos: [0, 0, 0] },
+  singer:   { rot: [0, H, 0], size: 78, pos: [0, 0, 0] },
   engine:   { rot: [H, 0, 0], size: 8.4, pos: [0, 0, -4.2] },
   core:     { rot: [0, H, 0], size: 9.4, pos: [0, 0, 0.5] },
 };
@@ -182,6 +192,7 @@ function normalize(scene, cfg) {
   o.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
   return o;
 }
+export function getModel(name) { return LIB[name] ? LIB[name].clone() : null; }
 function buildModule(type, g, u) {
   const cfg = MODELS[type];
   if (!LIB[type]) return BUILD[type](g, u);
@@ -195,6 +206,7 @@ function buildModule(type, g, u) {
 }
 
 function segmentMesh() {
+  if (LIB.truss) return LIB.truss.clone();
   const g = new THREE.Group(), L = K.SEG_LEN, c = 1.15;
   for (const [x, y] of [[c, c], [-c, c], [-c, -c], [c, -c]]) g.add(mesh(zCyl(0.16, 0.16, L, 8), MAT.truss, x, y, 0));
   for (const z of [-L / 2 + 0.2, 0, L / 2 - 0.2]) g.add(mesh(new THREE.TorusGeometry(1.63, 0.14, 6, 4).rotateZ(Math.PI / 4), MAT.truss, 0, 0, z));
@@ -287,6 +299,7 @@ export class ShipView {
     } catch (e) { return; }
     for (const v of this.mods.values()) this.root.remove(v.g);
     this.mods.clear();
+    if (LIB.truss) { for (const sg of this.segs) this.segGroup.remove(sg); this.segs = []; }
     if (LIB.core) { const z = this.core.position.z, tz = this.core.userData.tz; this.root.remove(this.core); this.core = LIB.core.clone(); this.core.position.z = z; this.core.userData.tz = tz; this.root.add(this.core); }
   }
 
@@ -350,6 +363,12 @@ export class ShipView {
 // Vaisseau des Chanteurs, pour la rencontre finale
 export function singerShip() {
   init();
+  if (LIB.singer) {       // vaisseau de cristal détaillé, rendu lumineux de l'intérieur
+    const m = LIB.singer.clone();
+    m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.emissive = new THREE.Color(0x3fe0c0); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.55; o.castShadow = false; } });
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x4fffd8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35 })); halo.scale.set(120, 120, 1); m.add(halo);
+    return m;
+  }
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: 0x1b3a40, roughness: 0.18, metalness: 0.9, emissive: 0x18c9a8, emissiveIntensity: 0.25, flatShading: true });
   const lit = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x6dffd2, emissiveIntensity: 3 });

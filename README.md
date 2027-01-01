@@ -33,11 +33,13 @@ Une connexion est nécessaire : three.js et les polices sont chargées depuis de
 | `js/space.js` | Décor : ciel, Soleil, Terre, Voile, drones |
 | `js/shipview.js` | Vaisseau en 3D, chargement des modèles, points d'ancrage |
 | `js/fx.js` | Effets : reflets d'objectif, étincelles, ondes de choc, traînées, passe finale |
+| `js/props.js` | Décor 3D : cale sèche, station, astéroïdes, navettes et drones |
 | `js/ambient.js` | Fonds vivants : nébuleuses, comète, étoiles filantes, le Voile dans le sillage |
 | `js/ui.js` | Bandeau, panneaux, fiches, écrans de fin |
 | `js/audio.js` | Son procédural |
 | `js/main.js` | Rendu, caméra tactile, actions, lancement, traversée, arrivée |
 | `models/*.glb` | Modèles 3D des modules (générés avec Higgsfield, compressés meshopt + WebP) |
+| `env/*.jpg` | Ciels à 360° du chantier, de la traversée et de l'arrivée (générés avec Higgsfield) |
 | `img/*.jpg` | Illustrations des événements et des fins (générées avec Higgsfield) |
 
 ## Physique
